@@ -47,8 +47,6 @@ namespace User.BDHExternalControls
         private readonly object _hapticsLock = new object();
         private bool _hapticsRestorePending;
         private bool _pendingHapticsRestoreValue;
-        private bool _hapticsSnapshotCaptured;
-        private bool _savedHapticsEnabled;
         private DynamicSettings _dynamicSettings = new DynamicSettings();
         private NCalcEngineBase _formulaEngine;
         private bool _dynamicSendPending;
@@ -361,7 +359,7 @@ namespace User.BDHExternalControls
                     AddNumericSection(content, settingsRefresh, "Unengaged RPM Strength", "UnengagedRpmStrength", settings => settings.UnengagedRevolutionsStrength);
                     AddNumericSection(content, settingsRefresh, "Engaged RPM Strength", "EngagedRpmStrength", settings => settings.EngagedRevolutionsStrength);
                     AddNumericSection(content, settingsRefresh, "Spring Strength", "SpringStrength", settings => settings.SpringStrength);
-                    AddHapticsSection(content, settingsRefresh);
+                    AddBooleanSection(content, settingsRefresh, "Haptics Effects", "Haptics", settings => settings.IsEnabled);
                     ApplyBlockOrder(content);
                 }
             };
@@ -632,6 +630,7 @@ namespace User.BDHExternalControls
                     bdhPlugin.DeviceController != null &&
                     bdhPlugin.DeviceController.IsConnected;
             }, false);
+
             RegisterSettingProperty("HapticsEnabled", settings => settings.IsEnabled, false);
             RegisterSettingProperty("ClutchBitingPoint", settings => settings.ClutchBitingPoint, -1);
             RegisterSettingProperty("GrindingStrength", settings => settings.GrindingStrength, -1);
@@ -639,14 +638,17 @@ namespace User.BDHExternalControls
             RegisterSettingProperty("UnengagedRevolutionsStrength", settings => settings.UnengagedRevolutionsStrength, -1);
             RegisterSettingProperty("EngagedRevolutionsStrength", settings => settings.EngagedRevolutionsStrength, -1);
             RegisterSettingProperty("SpringStrength", settings => settings.SpringStrength, -1);
+
+            RegisterDefaultsProperty("HapticsEnabled", () => _dynamicSettings.Values["Haptics"].DefaultBoolean, false);
             RegisterDefaultsProperty("ClutchBitingPoint", () => _dynamicSettings.Values["Clutch Biting Point"].DefaultValue, -1);
             RegisterDefaultsProperty("GrindingStrength", () => _dynamicSettings.Values["Grinding Strength"].DefaultValue, -1);
             RegisterDefaultsProperty("RetentionStrength", () => _dynamicSettings.Values["Retention Strength"].DefaultValue, -1);
             RegisterDefaultsProperty("UnengagedRevolutionsStrength", () => _dynamicSettings.Values["Unengaged RPM Strength"].DefaultValue, -1);
             RegisterDefaultsProperty("EngagedRevolutionsStrength", () => _dynamicSettings.Values["Engaged RPM Strength"].DefaultValue, -1);
             RegisterDefaultsProperty("SpringStrength", () => _dynamicSettings.Values["Spring Strength"].DefaultValue, -1);
-            RegisterDefaultsProperty("Haptics", () => _dynamicSettings.Values["Haptics"].DefaultBoolean, false);
 
+            RegisterParameterProperties("HapticsEnabled", "Haptics Effects",
+                settings => settings.IsEnabled, setting => setting.DefaultBoolean, false);
             RegisterParameterProperties("ClutchBitingPoint", "Clutch Biting Point",
                 settings => settings.ClutchBitingPoint, setting => setting.DefaultValue, -1);
             RegisterParameterProperties("GrindingStrength", "Grinding Strength",
@@ -659,9 +661,11 @@ namespace User.BDHExternalControls
                 settings => settings.EngagedRevolutionsStrength, setting => setting.DefaultValue, -1);
             RegisterParameterProperties("SpringStrength", "Spring Strength",
                 settings => settings.SpringStrength, setting => setting.DefaultValue, -1);
-            RegisterParameterProperties("Haptics", "Haptics",
-                settings => settings.IsEnabled, setting => setting.DefaultBoolean, false);
 
+            RegisterBoolean(
+                "Haptics Effects",
+                settings => settings.IsEnabled,
+                (settings, value) => settings.IsEnabled = value);
             RegisterNumeric(
                 "Clutch Biting Point",
                 settings => settings.ClutchBitingPoint,
@@ -687,15 +691,14 @@ namespace User.BDHExternalControls
                 settings => settings.SpringStrength,
                 (settings, value) => settings.SpringStrength = value);
 
-            RegisterHapticsActions();
-
+            RegisterAutoUpdateProperty("HapticsEnabled");
             RegisterAutoUpdateProperty("Clutch Biting Point");
             RegisterAutoUpdateProperty("Grinding Strength");
             RegisterAutoUpdateProperty("Retention Strength");
             RegisterAutoUpdateProperty("Unengaged RPM Strength");
             RegisterAutoUpdateProperty("Engaged RPM Strength");
             RegisterAutoUpdateProperty("Spring Strength");
-            RegisterAutoUpdateProperty("Haptics");
+
             SimHub.Logging.Current.Info("BDH Enhanced Controls prototype started.");
         }
 
@@ -906,20 +909,24 @@ namespace User.BDHExternalControls
             }
         }
 
-        private void AddHapticsSection(Panel parent, List<Action<DeviceSettings>> refreshValues)
+        private void AddBooleanSection(
+            Panel parent,
+            List<Action<DeviceSettings>> refreshValues,
+            string actionName,
+            string localizationKey,
+            Func<DeviceSettings, bool> readCurrent)
         {
-            string hapticsTitle = SLoc.GetValue("BDHExternalControls_HapticsLabel", "Haptics");
-            var hapticsBindings = new StackPanel();
-
-            AddEditor(hapticsBindings, "Enable Haptics",
-                SLoc.GetValue("BDHExternalControls_EnableHaptics", "Enable haptics"));
-            AddEditor(hapticsBindings, "Disable Haptics",
-                SLoc.GetValue("BDHExternalControls_DisableHaptics", "Disable haptics"));
-            AddEditor(hapticsBindings, "Toggle Haptics",
-                SLoc.GetValue("BDHExternalControls_ToggleHaptics", "Toggle dynamic haptics"));
-            
-            AddDynamicEditor(parent, "Haptics", hapticsTitle,
-                true, settings => settings.IsEnabled, true, refreshValues, hapticsBindings);
+            string title = SLoc.GetValue("BDHExternalControls_" + localizationKey, actionName);
+            var bindingPanel = new StackPanel();
+            AddEditor(bindingPanel, "Enable " + actionName,
+                string.Format(SLoc.GetValue("BDHExternalControls_Increase", "Enable {0}"), title));
+            AddEditor(bindingPanel, "Disable " + actionName,
+                string.Format(SLoc.GetValue("BDHExternalControls_Decrease", "Disable {0}"), title));
+            AddEditor(bindingPanel, "Toggle " + actionName,
+                string.Format(SLoc.GetValue("BDHExternalControls_Decrease", "Toggle {0}"), title));
+            AddEditor(bindingPanel, "Toggle Dynamic " + actionName,
+                string.Format(SLoc.GetValue("BDHExternalControls_ToggleDynamic", "Toggle Dynamic {0}"), title));
+            AddDynamicEditor(parent, actionName, title, true, settings => readCurrent, true, refreshValues, bindingPanel);
         }
 
         private FrameworkElement CreateToggleSwitch(
@@ -1797,12 +1804,6 @@ namespace User.BDHExternalControls
             ConditionalValue hapticsValue = _dynamicSettings.Values["Haptics"];
             if (hapticsValue.AutoUpdateEnabled)
             {
-                if (!_hapticsSnapshotCaptured)
-                {
-                    _savedHapticsEnabled = settings.IsEnabled;
-                    _hapticsSnapshotCaptured = true;
-                }
-
                 if (TryDynamicBoolean("Haptics", out bool haptics) && settings.IsEnabled != haptics)
                 {
                     settings.IsEnabled = haptics;
@@ -2037,20 +2038,13 @@ namespace User.BDHExternalControls
             haptics.OverrideBoolean = null;
             if (enabled)
             {
-                _savedHapticsEnabled = false;
-                _hapticsSnapshotCaptured = false;
                 if (settings != null)
                 {
                     _dynamicSendPending |= RestorePendingHaptics(settings);
-                    _savedHapticsEnabled = settings.IsEnabled;
-                    _hapticsSnapshotCaptured = true;
                 }
             }
             else
             {
-                _pendingHapticsRestoreValue = _savedHapticsEnabled;
-                _hapticsRestorePending = true;
-                _hapticsSnapshotCaptured = false;
                 if (settings != null)
                 {
                     _dynamicSendPending |= RestorePendingHaptics(settings);
@@ -2628,24 +2622,31 @@ namespace User.BDHExternalControls
                     AdjustDefaultValue(name, -AdjustmentStep));
         }
 
-        private void RegisterHapticsActions()
+        private void RegisterBoolean(
+            string name,
+            Func<DeviceSettings, bool> read,
+            Action<DeviceSettings, bool> write)
         {
             this.AddAction(
-                actionName: "Enable Haptics",
-                actionStart: (manager, argument) => Apply(manager, "Haptics", settings => settings.IsEnabled = true));
+                actionName: "Enable " + name,
+                actionStart: (manager, argument) => Apply(manager, name, settings => write(settings, true)));
 
             this.AddAction(
-                actionName: "Disable Haptics",
-                actionStart: (manager, argument) => Apply(manager, "Haptics", settings => settings.IsEnabled = false));
+                actionName: "Disable " + name,
+                actionStart: (manager, argument) => Apply(manager, name, settings => write(settings, false)));
 
             this.AddAction(
-                actionName: "Toggle Haptics",
+                actionName: "Toggle " + name,
+                actionStart: (manager, argument) => Apply(manager, name, settings => write(settings, !read(settings))));
+
+            this.AddAction(
+                actionName: "Toggle Dynamic " + name,
                 actionStart: (manager, argument) =>
                 {
                     lock (_hapticsLock)
                     {
-                        ConditionalValue setting = _dynamicSettings.Values["Haptics"];
-                        SetHapticsAutoUpdate(manager, !setting.AutoUpdateEnabled);
+                        ConditionalValue setting = _dynamicSettings.Values[name];
+                        SetAutoUpdate(manager, name, !setting.AutoUpdateEnabled);
                     }
                 });
         }
