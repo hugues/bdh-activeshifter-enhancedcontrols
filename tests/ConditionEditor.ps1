@@ -357,10 +357,12 @@ if (-not $collapsedLeaf.IsExpanded -or $collapsedLeafRoot.Children[1].Visibility
     throw 'A restored collapsed return-value block must open when clicked.'
 }
 $returnValueLabels = $pluginType.GetField('_conditionReturnValueLabels', $flags).GetValue($plugin)
+$expansionUpdates = $pluginType.GetField('_conditionExpansionUpdates', $flags).GetValue($plugin)
 $collapsedActions = $collapsedTitle.Children | Where-Object { $_ -is [System.Windows.Controls.StackPanel] }
 Click-Button $collapsedActions.Children[2]
-if ($returnValueLabels.ContainsKey($collapsedBlock) -or $returnValueLabels.ContainsKey($collapsedChild)) {
-    throw 'Deleting a group must release the return-value labels for the entire subtree.'
+if ($returnValueLabels.ContainsKey($collapsedBlock) -or $returnValueLabels.ContainsKey($collapsedChild) -or
+    $expansionUpdates.ContainsKey($collapsedBlock) -or $expansionUpdates.ContainsKey($collapsedChild)) {
+    throw 'Deleting a group must release its labels and expansion handlers for the entire subtree.'
 }
 
 $selectBlock = $pluginType.GetMethod('SelectConditionBlock', [Reflection.BindingFlags]'Instance,NonPublic')
@@ -676,6 +678,73 @@ $nestedLeafVisual = $nestedCard.Child.Children[2].Child.Children | Where-Object 
 if ($null -eq $nestedLeafVisual -or $nestedCard.Opacity * $nestedLeafVisual.Opacity -ge 1) {
     throw 'Descendants of a grayed conditional sibling must also appear grayed.'
 }
+
+function Assert-BlockExpansion($block, $card, [bool]$expanded) {
+    $root = $card.Child
+    $button = $root.Children[0].Children | Where-Object {
+        $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+    }
+    $expectedVisibility = if ($expanded) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
+    $expectedChevron = if ($expanded) { 'ChevronDown' } else { 'ChevronRight' }
+    if ($block.IsExpanded -ne $expanded -or $button.Content.Kind.ToString() -ne $expectedChevron -or
+        $root.Children[1].Visibility -ne $expectedVisibility) {
+        throw "Expansion state, chevron or content did not match for block '$($block.Name)'."
+    }
+    if ($block.Kind -eq [Enum]::Parse($blockKind, 'Conditional')) {
+        $zone = $root.Children[2]
+        if ($zone.Visibility -ne $expectedVisibility) {
+            throw "Child zone did not match the expansion state for '$($block.Name)'."
+        }
+        foreach ($child in $block.Children) {
+            $childCard = $zone.Child.Children | Where-Object { [object]::ReferenceEquals($_.Tag, $child) }
+            if ($null -eq $childCard) { throw 'A nested block card was not found.' }
+            Assert-BlockExpansion $child $childCard $expanded
+        }
+    }
+}
+
+$previousChildStates = @($group.Children | ForEach-Object { $_.IsExpanded })
+$previousNestedLeafState = $nestedGroup.Children[0].IsExpanded
+Click-Button $expandButton
+if ($group.IsExpanded -or ($group.Children | ForEach-Object { $_.IsExpanded }) -join ',' -ne ($previousChildStates -join ',') -or
+    $nestedGroup.Children[0].IsExpanded -ne $previousNestedLeafState) {
+    throw 'A normal collapse must not change the expansion states of descendants.'
+}
+Click-Button $expandButton
+if (-not $group.IsExpanded -or ($group.Children | ForEach-Object { $_.IsExpanded }) -join ',' -ne ($previousChildStates -join ',')) {
+    throw 'A normal expand must preserve the previous descendant expansion states.'
+}
+
+$unrelatedBlock = [Activator]::CreateInstance($conditionBlockType)
+$unrelatedBlock.IsExpanded = $true
+$otherSetting.Blocks.Add($unrelatedBlock)
+$toggleExpansion = $pluginType.GetMethod('ToggleConditionBlockExpanded', $flags)
+$toggleExpansion.Invoke($plugin, [object[]]@($group, [System.Windows.Input.ModifierKeys]::Control))
+Assert-BlockExpansion $group $groupCard $false
+if (-not $unrelatedBlock.IsExpanded) {
+    throw 'Ctrl-clicking one group must not change blocks in another parameter.'
+}
+$toggleExpansion.Invoke($plugin, [object[]]@($group, [System.Windows.Input.ModifierKeys]::Control))
+Assert-BlockExpansion $group $groupCard $true
+$toggleExpansion.Invoke($plugin, [object[]]@($nestedGroup, [System.Windows.Input.ModifierKeys]::Control))
+Assert-BlockExpansion $nestedGroup $nestedCard $false
+if (-not $group.IsExpanded -or -not $leaf.IsExpanded) {
+    throw 'Ctrl-clicking a nested group must not change its parent or siblings.'
+}
+$toggleExpansion.Invoke($plugin, [object[]]@($nestedGroup,
+    ([System.Windows.Input.ModifierKeys]::Control -bor [System.Windows.Input.ModifierKeys]::Shift)))
+Assert-BlockExpansion $nestedGroup $nestedCard $true
+$propagateParameter = $pluginType.GetMethod('PropagateParameterBlockExpansion', $flags)
+$propagateParameter.Invoke($plugin, [object[]]@($setting, $false, [System.Windows.Input.ModifierKeys]::None))
+Assert-BlockExpansion $group $groupCard $true
+$propagateParameter.Invoke($plugin, [object[]]@($setting, $false, [System.Windows.Input.ModifierKeys]::Control))
+Assert-BlockExpansion $group $groupCard $false
+if (-not $unrelatedBlock.IsExpanded) {
+    throw 'Ctrl-clicking a parameter must not change blocks in another parameter.'
+}
+$propagateParameter.Invoke($plugin, [object[]]@($setting, $true, [System.Windows.Input.ModifierKeys]::Control))
+Assert-BlockExpansion $group $groupCard $true
+
 $groupPayload = [Activator]::CreateInstance($payloadType,
     [object[]]@($group, $setting.Blocks, $list.PSObject.BaseObject, $groupCard.PSObject.BaseObject, $setting))
 $rejectedCycle = $moveTo.Invoke($plugin, [object[]]@($groupPayload, $setting, $groupChildren,

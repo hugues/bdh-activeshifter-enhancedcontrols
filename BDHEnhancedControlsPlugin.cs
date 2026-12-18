@@ -77,6 +77,8 @@ namespace User.BDHEnhancedControls
             new Dictionary<ConditionBlock, Panel>();
         private readonly Dictionary<ConditionBlock, TextBlock> _conditionReturnValueLabels =
             new Dictionary<ConditionBlock, TextBlock>();
+        private readonly Dictionary<ConditionBlock, Action<bool>> _conditionExpansionUpdates =
+            new Dictionary<ConditionBlock, Action<bool>>();
 
         private static Brush GetSimHubAccentBrush()
         {
@@ -399,6 +401,7 @@ namespace User.BDHEnhancedControls
                     ClearConditionBlockSelection();
                     _blockChildrenPanels.Clear();
                     _conditionReturnValueLabels.Clear();
+                    _conditionExpansionUpdates.Clear();
                     seenProfileVersion = _profileVersion;
                     content.Children.Clear();
                     settingsRefresh.Clear();
@@ -1069,6 +1072,15 @@ namespace User.BDHEnhancedControls
                 Source = setting,
                 Mode = BindingMode.TwoWay
             });
+            RoutedEventHandler propagateParameterExpansion = (sender, args) =>
+            {
+                if (ReferenceEquals(args.OriginalSource, expand))
+                {
+                    PropagateParameterBlockExpansion(setting, expand.IsExpanded, Keyboard.Modifiers);
+                }
+            };
+            expand.Expanded += propagateParameterExpansion;
+            expand.Collapsed += propagateParameterExpansion;
             System.Windows.Automation.AutomationProperties.SetName(expand, title + " - " +
                 SLoc.GetValue("BDHEnhancedControls_ExpandBlock", "Expand or collapse"));
             Grid.SetColumn(expand, 3);
@@ -1998,29 +2010,28 @@ namespace User.BDHEnhancedControls
                 };
                 System.Windows.Automation.AutomationProperties.SetName(expandButton,
                     SLoc.GetValue("BDHEnhancedControls_ExpandBlock", "Expand or collapse"));
-                Action toggleExpanded = () =>
+                _conditionExpansionUpdates[block] = expanded =>
                 {
-                    block.IsExpanded = !block.IsExpanded;
-                    expandIcon.Kind = block.IsExpanded ? PackIconMaterialKind.ChevronDown : PackIconMaterialKind.ChevronRight;
+                    expandIcon.Kind = expanded ? PackIconMaterialKind.ChevronDown : PackIconMaterialKind.ChevronRight;
                     if (block.Kind == ConditionBlockKind.Conditional && formulaArea != null)
                     {
-                        formulaArea.Visibility = block.IsExpanded ? Visibility.Visible : Visibility.Collapsed;
+                        formulaArea.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
                     }
                     if (leafRow != null)
                     {
-                        leafRow.Visibility = block.IsExpanded ? Visibility.Visible : Visibility.Collapsed;
+                        leafRow.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
                     }
                     if (childrenZone != null)
                     {
-                        childrenZone.Visibility = block.IsExpanded ? Visibility.Visible : Visibility.Collapsed;
+                        childrenZone.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
                     }
                 };
-                expandButton.Click += (sender, args) => toggleExpanded();
+                expandButton.Click += (sender, args) => ToggleConditionBlockExpanded(block, Keyboard.Modifiers);
                 titleSpace.MouseLeftButtonDown += (sender, args) =>
                 {
                     if (args.ClickCount == 2)
                     {
-                        toggleExpanded();
+                        ToggleConditionBlockExpanded(block, ModifierKeys.None);
                         args.Handled = true;
                     }
                 };
@@ -2215,6 +2226,43 @@ namespace User.BDHEnhancedControls
             return value == null ? "-" : Convert.ToString(value, CultureInfo.CurrentCulture);
         }
 
+        private void ToggleConditionBlockExpanded(ConditionBlock block, ModifierKeys modifiers)
+        {
+            SetConditionBlockExpanded(block, !block.IsExpanded, (modifiers & ModifierKeys.Control) != 0);
+        }
+
+        private void PropagateParameterBlockExpansion(ConditionalValue setting, bool expanded, ModifierKeys modifiers)
+        {
+            if ((modifiers & ModifierKeys.Control) == 0 || setting == null)
+            {
+                return;
+            }
+            foreach (ConditionBlock block in setting.Blocks ?? new List<ConditionBlock>())
+            {
+                SetConditionBlockExpanded(block, expanded, true);
+            }
+        }
+
+        private void SetConditionBlockExpanded(ConditionBlock block, bool expanded, bool includeDescendants)
+        {
+            if (block == null)
+            {
+                return;
+            }
+            block.IsExpanded = expanded;
+            if (_conditionExpansionUpdates.TryGetValue(block, out Action<bool> update))
+            {
+                update(expanded);
+            }
+            if (includeDescendants)
+            {
+                foreach (ConditionBlock child in block.Children ?? new List<ConditionBlock>())
+                {
+                    SetConditionBlockExpanded(child, expanded, true);
+                }
+            }
+        }
+
         private void RefreshConditionReturnValueLabels()
         {
             foreach (var entry in _conditionReturnValueLabels)
@@ -2235,6 +2283,7 @@ namespace User.BDHEnhancedControls
             }
             _blockChildrenPanels.Remove(block);
             _conditionReturnValueLabels.Remove(block);
+            _conditionExpansionUpdates.Remove(block);
             foreach (ConditionBlock child in block.Children ?? new List<ConditionBlock>())
             {
                 RemoveConditionBlockEditors(child);
