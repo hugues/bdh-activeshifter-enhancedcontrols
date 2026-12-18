@@ -495,8 +495,13 @@ $refreshReturnValues = $pluginType.GetMethod('RefreshConditionReturnValueLabels'
 $effectiveValueField.SetValue($group, [int]345)
 $effectiveValueField.SetValue($leaf, $false)
 $refreshReturnValues.Invoke($plugin, @())
-if ($groupValueLabel.Text -ne '345' -or $leafValueLabel.Text -ne 'False') {
+if ($groupValueLabel.Text -ne '345' -or $leafValueLabel.Text -ne 'Disabled') {
     throw 'Effective numeric and boolean return values must be displayed in their block headers.'
+}
+$effectiveValueField.SetValue($leaf, $true)
+$refreshReturnValues.Invoke($plugin, @())
+if ($leafValueLabel.Text -ne 'Enabled') {
+    throw 'A true effective return value must be displayed as Enabled.'
 }
 $effectiveValueField.SetValue($group, $null)
 $effectiveValueField.SetValue($leaf, $null)

@@ -2239,6 +2239,12 @@ namespace User.BDHEnhancedControls
 
         private static string FormatConditionReturnValue(object value)
         {
+            if (value is bool enabled)
+            {
+                return enabled
+                    ? SLoc.GetValue("BDHEnhancedControls_Enabled", "Enabled")
+                    : SLoc.GetValue("BDHEnhancedControls_Disabled", "Disabled");
+            }
             return value == null ? "-" : Convert.ToString(value, CultureInfo.CurrentCulture);
         }
 
