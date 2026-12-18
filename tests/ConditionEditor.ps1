@@ -189,7 +189,13 @@ $titleSpace = $groupTitle.Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 1
 }
 $expandButton = $groupTitle.Children | Where-Object {
-    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+}
+$groupValueLabel = $groupTitle.Children | Where-Object {
+    $_ -is [System.Windows.Controls.TextBlock] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+}
+if ($null -eq $groupValueLabel -or $groupValueLabel.Text -ne '-' -or $groupValueLabel.Width -ne 54) {
+    throw 'Each block must show a stable-width effective return value immediately before its expand button.'
 }
 $nameEditor = $groupTitle.Children | Where-Object { $_ -is [System.Windows.Controls.TextBox] }
 $sourceParameters = New-Object System.Windows.Interop.HwndSourceParameters('ConditionEditorRenameTests')
@@ -301,6 +307,9 @@ $conditionBlockType = $assembly.GetType('User.BDHEnhancedControls.ConditionBlock
 $collapsedBlock = [Activator]::CreateInstance($conditionBlockType)
 $collapsedBlock.Kind = [Enum]::Parse($blockKind, 'Conditional')
 $collapsedBlock.IsExpanded = $false
+$collapsedChild = [Activator]::CreateInstance($conditionBlockType)
+$collapsedChild.Kind = [Enum]::Parse($blockKind, 'ReturnValue')
+$collapsedBlock.Children.Add($collapsedChild)
 $collapsedSiblingsType = [Collections.Generic.List``1].MakeGenericType($conditionBlockType)
 $collapsedSiblings = [Activator]::CreateInstance($collapsedSiblingsType)
 $collapsedSiblings.Add($collapsedBlock)
@@ -311,7 +320,7 @@ $collapsedRoot = $collapsedPanel.Children[0].Child
 $collapsedTitle = $collapsedRoot.Children[0]
 $collapsedZone = $collapsedRoot.Children[2]
 $collapsedButton = $collapsedTitle.Children | Where-Object {
-    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }
 if ($collapsedZone.Visibility -ne [System.Windows.Visibility]::Collapsed -or
     $collapsedRoot.Children[1].Visibility -ne [System.Windows.Visibility]::Collapsed -or
@@ -331,7 +340,7 @@ $pluginType.GetMethod('AddConditionBlockEditor', $flags).Invoke($plugin, [object
     $collapsedPanel.PSObject.BaseObject, 'Grinding Strength', $setting, $collapsedSiblings, $collapsedLeaf, $false))
 $collapsedLeafRoot = $collapsedPanel.Children[1].Child
 $collapsedLeafButton = $collapsedLeafRoot.Children[0].Children | Where-Object {
-    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }
 if ($collapsedLeafRoot.Children[1].Visibility -ne [System.Windows.Visibility]::Collapsed -or
     $collapsedLeafButton.Content.Kind.ToString() -ne 'ChevronRight') {
@@ -340,6 +349,12 @@ if ($collapsedLeafRoot.Children[1].Visibility -ne [System.Windows.Visibility]::C
 Click-Button $collapsedLeafButton
 if (-not $collapsedLeaf.IsExpanded -or $collapsedLeafRoot.Children[1].Visibility -ne [System.Windows.Visibility]::Visible) {
     throw 'A restored collapsed return-value block must open when clicked.'
+}
+$returnValueLabels = $pluginType.GetField('_conditionReturnValueLabels', $flags).GetValue($plugin)
+$collapsedActions = $collapsedTitle.Children | Where-Object { $_ -is [System.Windows.Controls.StackPanel] }
+Click-Button $collapsedActions.Children[2]
+if ($returnValueLabels.ContainsKey($collapsedBlock) -or $returnValueLabels.ContainsKey($collapsedChild)) {
+    throw 'Deleting a group must release the return-value labels for the entire subtree.'
 }
 
 $selectBlock = $pluginType.GetMethod('SelectConditionBlock', [Reflection.BindingFlags]'Instance,NonPublic')
@@ -380,10 +395,10 @@ if (-not [object]::ReferenceEquals($pluginType.GetField('_selectedBlock', $flags
     throw 'Clicking a block must select it and show the accent background.'
 }
 $blockToggle = $groupTitle.Children | Where-Object { $_.GetType().Name -eq 'SHToggleCheckbox' }
-if ([System.Windows.Controls.Grid]::GetColumn($blockToggle) -ne 4) {
+if ([System.Windows.Controls.Grid]::GetColumn($blockToggle) -ne 5) {
     throw 'The block enabled/disabled toggle must be at the far right of the title.'
 }
-if (-not $groupTitle.ColumnDefinitions[4].Width.IsAuto) {
+if (-not $groupTitle.ColumnDefinitions[5].Width.IsAuto) {
     throw 'The block switch column must fit the native toggle rather than clipping it to a fixed width.'
 }
 $blockToggle.Width = 60
@@ -407,8 +422,8 @@ if ($parameterSwitch.ActualWidth -lt 54 -or $parameterSwitch.ActualHeight -lt 28
 $groupTitle.Measure((New-Object System.Windows.Size(500, [double]::PositiveInfinity)))
 $groupTitle.Arrange((New-Object System.Windows.Rect(0, 0, 500, $groupTitle.DesiredSize.Height)))
 if ($blockToggle.ActualWidth -lt 60 -or $blockToggle.ActualHeight -lt 24 -or
-    $groupTitle.ColumnDefinitions[4].ActualWidth -lt 60) {
-    throw "The block switch was clipped during WPF layout (toggle=$($blockToggle.ActualWidth)x$($blockToggle.ActualHeight), column=$($groupTitle.ColumnDefinitions[4].ActualWidth), title=$($groupTitle.DesiredSize))."
+    $groupTitle.ColumnDefinitions[5].ActualWidth -lt 60) {
+    throw "The block switch was clipped during WPF layout (toggle=$($blockToggle.ActualWidth)x$($blockToggle.ActualHeight), column=$($groupTitle.ColumnDefinitions[5].ActualWidth), title=$($groupTitle.DesiredSize))."
 }
 $layoutSource.RootVisual = $null
 $layoutSource.Dispose()
@@ -455,7 +470,27 @@ $leafTitle = $leafRoot.Children[0]
 $leafEditor = $leafRoot.Children[1]
 $leafType = $leafEditor.Children | Where-Object { $_ -is [System.Windows.Controls.ComboBox] }
 $leafExpandButton = $leafTitle.Children | Where-Object {
-    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+}
+$leafValueLabel = $leafTitle.Children | Where-Object {
+    $_ -is [System.Windows.Controls.TextBlock] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+}
+if ($null -eq $leafValueLabel -or $leafValueLabel.Text -ne '-') {
+    throw 'An unevaluated return-value block must show a dash.'
+}
+$effectiveValueField = $conditionBlockType.GetField('EffectiveValue', $flags)
+$refreshReturnValues = $pluginType.GetMethod('RefreshConditionReturnValueLabels', $flags)
+$effectiveValueField.SetValue($group, [int]345)
+$effectiveValueField.SetValue($leaf, $false)
+$refreshReturnValues.Invoke($plugin, @())
+if ($groupValueLabel.Text -ne '345' -or $leafValueLabel.Text -ne 'False') {
+    throw 'Effective numeric and boolean return values must be displayed in their block headers.'
+}
+$effectiveValueField.SetValue($group, $null)
+$effectiveValueField.SetValue($leaf, $null)
+$refreshReturnValues.Invoke($plugin, @())
+if ($groupValueLabel.Text -ne '-' -or $leafValueLabel.Text -ne '-') {
+    throw 'Stale return-value labels must clear when no effective value exists.'
 }
 $leafTitleSpace = $leafTitle.Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 1
@@ -501,7 +536,7 @@ if ($secondLeaf.ReturnFormula.Expression -ne '[Gear] * 100') {
     throw 'Editing a return-value formula did not update the model.'
 }
 $secondLeafButton = $secondLeafCard.Child.Children[0].Children | Where-Object {
-    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }
 Click-Button $secondLeafButton
 if ($secondLeafEditor.Visibility -ne [System.Windows.Visibility]::Collapsed) {

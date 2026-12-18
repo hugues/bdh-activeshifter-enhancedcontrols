@@ -145,6 +145,7 @@ If the build fails:
 
 Each parameter needs at least one condition before dynamic mode can be enabled.
 Dynamic conditions are not evaluated while the shifter is disconnected; evaluation resumes when it reconnects.
+Each block header shows its effective return value when executed; `-` means no value was returned.
 For numeric parameters, disabling dynamic mode initially applies the fallback.
 For haptics, disabling dynamic mode instead applies **Off**, without changing
 the fallback. **Toggle Dynamic Haptics** switches dynamic mode; **Toggle

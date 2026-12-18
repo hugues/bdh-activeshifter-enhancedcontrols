@@ -238,6 +238,13 @@ internal static class Program
         nestedValue.Blocks.Add(outerGroup);
         Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue }) == 321,
             "Nested conditional groups did not return a fixed numeric leaf.");
+        var effectiveValue = typeof(ConditionBlock).GetField("EffectiveValue", flags);
+        Require((int)effectiveValue.GetValue(outerGroup) == 321 &&
+            (int)effectiveValue.GetValue(innerGroup) == 321 &&
+            (int)effectiveValue.GetValue(innerGroup.Children[0]) == 321,
+            "The effective return value was not propagated through the active group path.");
+        Require(!JsonConvert.SerializeObject(nestedValue).Contains("EffectiveValue"),
+            "An ephemeral effective value was serialized into a profile.");
         foreach (string expression in new[] { "", "  " })
         {
             outerGroup.ConditionFormula = new ExpressionValue(expression, Interpreter.NCalc);
@@ -247,6 +254,11 @@ internal static class Program
         outerGroup.ConditionFormula = null;
         Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue }) == 321,
             "A missing conditional expression did not evaluate as true.");
+        outerGroup.ConditionFormula = new ExpressionValue("false", Interpreter.NCalc);
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue }) == 123 &&
+            effectiveValue.GetValue(outerGroup) == null && effectiveValue.GetValue(innerGroup) == null &&
+            effectiveValue.GetValue(innerGroup.Children[0]) == null,
+            "Inactive groups retained a stale effective return value.");
 
         var formulaLeaf = new ConditionBlock
         {
@@ -258,6 +270,8 @@ internal static class Program
         nestedValue.Blocks.Add(formulaLeaf);
         Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue }) == 450,
             "An NCalc return-value leaf did not evaluate.");
+        Require((int)effectiveValue.GetValue(formulaLeaf) == 450,
+            "A formula leaf did not retain its effective return value.");
         formulaLeaf.ReturnFormula = new ExpressionValue("return 525;", Interpreter.Javascript);
         Require(formulaLeaf.ReturnFormula.Interpreter == Interpreter.Javascript,
             "The JavaScript interpreter selection was not retained by the return-value model.");
@@ -291,6 +305,9 @@ internal static class Program
         booleanSetting.Blocks.Add(booleanGroup);
         Require((bool)evaluateBoolean.Invoke(plugin, new object[] { "Haptics", booleanSetting }),
             "A conditional group did not return a fixed boolean leaf.");
+        Require((bool)effectiveValue.GetValue(booleanGroup) &&
+            (bool)effectiveValue.GetValue(booleanGroup.Children[0]),
+            "The effective boolean return value was not propagated through its group.");
 
         deviceType.GetProperty("SpringStrength").SetValue(device, 700);
         typeof(BDHEnhancedControlsPlugin).GetMethod("UpdateDynamicSettings", flags).Invoke(plugin, new[] { device });

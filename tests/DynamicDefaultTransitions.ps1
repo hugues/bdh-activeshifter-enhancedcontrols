@@ -126,6 +126,8 @@ foreach ($value in @($numericSetting, $hapticsSetting)) {
     $group.Children.Add($leaf)
     $value.Blocks.Add($group)
     $value.GetType().GetField('ActiveBlock', $flags).SetValue($value, $leaf)
+    $blockType.GetField('EffectiveValue', $flags).SetValue($group, 123)
+    $blockType.GetField('EffectiveValue', $flags).SetValue($leaf, 123)
     $value.GetType().GetField('ActiveCondition', $flags).SetValue($value,
         [Activator]::CreateInstance($conditionType))
 }
@@ -150,8 +152,10 @@ foreach ($connectedController in @($null, $controller)) {
     }
     foreach ($value in @($numericSetting, $hapticsSetting)) {
         if ($null -ne $value.GetType().GetField('ActiveBlock', $flags).GetValue($value) -or
-            $null -ne $value.GetType().GetField('ActiveCondition', $flags).GetValue($value)) {
-            throw 'Disconnecting the shifter must clear active condition indicators.'
+            $null -ne $value.GetType().GetField('ActiveCondition', $flags).GetValue($value) -or
+            $null -ne $blockType.GetField('EffectiveValue', $flags).GetValue($value.Blocks[0]) -or
+            $null -ne $blockType.GetField('EffectiveValue', $flags).GetValue($value.Blocks[0].Children[0])) {
+            throw 'Disconnecting the shifter must clear active condition indicators and effective values.'
         }
     }
 }
@@ -163,8 +167,15 @@ foreach ($value in @($numericSetting, $hapticsSetting)) {
 }
 $updateActiveShifter.Invoke($plugin, [object[]]@($manager.PSObject.BaseObject)) | Out-Null
 if ($device.GrindingStrength -ne 345 -or $device.ClutchBitingPoint -ne 321 -or -not $device.IsEnabled -or
-    $pendingManual.Contains('Clutch Biting Point')) {
+    $pendingManual.Contains('Clutch Biting Point') -or
+    $blockType.GetField('EffectiveValue', $flags).GetValue($numericSetting.Blocks[0]) -ne 345 -or
+    $blockType.GetField('EffectiveValue', $flags).GetValue($hapticsSetting.Blocks[0]) -ne $true) {
     throw 'Reconnecting the shifter must resume dynamic evaluation and apply pending manual values.'
+}
+$setAutoUpdate.Invoke($plugin, [object[]]@($null, 'Grinding Strength', $false)) | Out-Null
+if ($null -ne $blockType.GetField('EffectiveValue', $flags).GetValue($numericSetting.Blocks[0]) -or
+    $null -ne $blockType.GetField('EffectiveValue', $flags).GetValue($numericSetting.Blocks[0].Children[0])) {
+    throw 'Disabling dynamic mode must clear effective values for the whole block tree.'
 }
 
 Write-Output 'Dynamic default transition tests passed.'

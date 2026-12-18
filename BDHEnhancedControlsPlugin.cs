@@ -74,6 +74,8 @@ namespace User.BDHEnhancedControls
         private Border _conditionInsertionMarker;
         private readonly Dictionary<ConditionBlock, Panel> _blockChildrenPanels =
             new Dictionary<ConditionBlock, Panel>();
+        private readonly Dictionary<ConditionBlock, TextBlock> _conditionReturnValueLabels =
+            new Dictionary<ConditionBlock, TextBlock>();
 
         private static Brush GetSimHubAccentBrush()
         {
@@ -394,6 +396,8 @@ namespace User.BDHEnhancedControls
                 lock (_hapticsLock)
                 {
                     ClearConditionBlockSelection();
+                    _blockChildrenPanels.Clear();
+                    _conditionReturnValueLabels.Clear();
                     seenProfileVersion = _profileVersion;
                     content.Children.Clear();
                     settingsRefresh.Clear();
@@ -469,6 +473,7 @@ namespace User.BDHEnhancedControls
                     {
                         update(settings);
                     }
+                    RefreshConditionReturnValueLabels();
                     foreach (Action<DeviceSettings> update in refreshValues)
                     {
                         update(settings);
@@ -719,6 +724,7 @@ namespace User.BDHEnhancedControls
                         {
                             setting.ActiveCondition = null;
                             setting.ActiveBlock = null;
+                            ClearConditionBlockEffectiveValues(setting.Blocks);
                         }
                     }
                 }
@@ -1749,6 +1755,7 @@ namespace User.BDHEnhancedControls
             title.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
             title.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 72 });
             title.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            title.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             title.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) });
             title.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -1816,7 +1823,7 @@ namespace User.BDHEnhancedControls
                 block.Enabled = false;
                 RefreshConditionBlockStates(dragContext.SourcePanel, dragContext.SourceSiblings);
             };
-            Grid.SetColumn(enabled, 4);
+            Grid.SetColumn(enabled, 5);
             title.Children.Add(enabled);
 
             var titleText = new TextBlock
@@ -1929,7 +1936,7 @@ namespace User.BDHEnhancedControls
                 Panel currentPanel = dragContext.SourcePanel;
                 List<ConditionBlock> currentSiblings = dragContext.SourceSiblings;
                 currentSiblings.Remove(block);
-                _blockChildrenPanels.Remove(block);
+                RemoveConditionBlockEditors(block);
                 currentPanel.Children.Remove(card);
                 RefreshConditionBlockStates(currentPanel, currentSiblings);
                 if (ReferenceEquals(_selectedBlock, block))
@@ -1943,6 +1950,21 @@ namespace User.BDHEnhancedControls
             actions.Children.Add(delete);
             Grid.SetColumn(actions, 2);
             title.Children.Add(actions);
+
+            var returnValueLabel = new TextBlock
+            {
+                Text = FormatConditionReturnValue(block.EffectiveValue),
+                Width = 54,
+                Margin = new Thickness(4, 0, 4, 0),
+                FontSize = 12,
+                TextAlignment = TextAlignment.Right,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = SLoc.GetValue("BDHEnhancedControls_EffectiveReturnValue", "Effective return value")
+            };
+            _conditionReturnValueLabels[block] = returnValueLabel;
+            Grid.SetColumn(returnValueLabel, 3);
+            title.Children.Add(returnValueLabel);
 
             Border childrenZone = null;
             Grid formulaArea = null;
@@ -1990,7 +2012,7 @@ namespace User.BDHEnhancedControls
                         args.Handled = true;
                     }
                 };
-                Grid.SetColumn(expandButton, 3);
+                Grid.SetColumn(expandButton, 4);
                 title.Children.Add(expandButton);
             }
 
@@ -2174,6 +2196,37 @@ namespace User.BDHEnhancedControls
             card.Child = root;
             parent.Children.Add(card);
             RefreshConditionBlockStates(parent, siblings);
+        }
+
+        private static string FormatConditionReturnValue(object value)
+        {
+            return value == null ? "-" : Convert.ToString(value, CultureInfo.CurrentCulture);
+        }
+
+        private void RefreshConditionReturnValueLabels()
+        {
+            foreach (var entry in _conditionReturnValueLabels)
+            {
+                string text = FormatConditionReturnValue(entry.Key.EffectiveValue);
+                if (entry.Value.Text != text)
+                {
+                    entry.Value.Text = text;
+                }
+            }
+        }
+
+        private void RemoveConditionBlockEditors(ConditionBlock block)
+        {
+            if (block == null)
+            {
+                return;
+            }
+            _blockChildrenPanels.Remove(block);
+            _conditionReturnValueLabels.Remove(block);
+            foreach (ConditionBlock child in block.Children ?? new List<ConditionBlock>())
+            {
+                RemoveConditionBlockEditors(child);
+            }
         }
 
         private static bool IsDropInside(FrameworkElement element, double y)
@@ -2773,6 +2826,7 @@ namespace User.BDHEnhancedControls
 
         private int EvaluateConditionalNumeric(string name, ConditionalValue setting)
         {
+            ClearConditionBlockEffectiveValues(setting.Blocks);
             if (!setting.AutoUpdateEnabled && setting.OverrideValue.HasValue)
             {
                 return setting.OverrideValue.Value;
@@ -2793,6 +2847,7 @@ namespace User.BDHEnhancedControls
 
         private bool EvaluateConditionalBoolean(string name, ConditionalValue setting)
         {
+            ClearConditionBlockEffectiveValues(setting.Blocks);
             if (!setting.AutoUpdateEnabled && setting.OverrideBoolean.HasValue)
             {
                 return setting.OverrideBoolean.Value;
@@ -2846,6 +2901,7 @@ namespace User.BDHEnhancedControls
 
                     if (TryEvaluateBlocks(name, setting, block.Children, expectsBoolean, out value))
                     {
+                        block.EffectiveValue = value;
                         return true;
                     }
                     continue;
@@ -2854,12 +2910,14 @@ namespace User.BDHEnhancedControls
                 if (expectsBoolean && block.ReturnMode == ReturnValueMode.Fixed)
                 {
                     value = block.FixedBoolean;
+                    block.EffectiveValue = value;
                     setting.ActiveBlock = block;
                     return true;
                 }
                 if (!expectsBoolean && block.ReturnMode == ReturnValueMode.Fixed)
                 {
                     value = Clamp(block.FixedValue);
+                    block.EffectiveValue = value;
                     setting.ActiveBlock = block;
                     return true;
                 }
@@ -2870,6 +2928,7 @@ namespace User.BDHEnhancedControls
                     if (result is bool resultBoolean)
                     {
                         value = resultBoolean;
+                        block.EffectiveValue = value;
                         setting.ActiveBlock = block;
                         return true;
                     }
@@ -2877,6 +2936,7 @@ namespace User.BDHEnhancedControls
                         (booleanNumber == 0 || booleanNumber == 1))
                     {
                         value = booleanNumber == 1;
+                        block.EffectiveValue = value;
                         setting.ActiveBlock = block;
                         return true;
                     }
@@ -2885,6 +2945,7 @@ namespace User.BDHEnhancedControls
                 else if (TryNumericValue(result, out double numericValue))
                 {
                     value = Clamp((int)Math.Round(numericValue, MidpointRounding.AwayFromZero));
+                    block.EffectiveValue = value;
                     setting.ActiveBlock = block;
                     return true;
                 }
@@ -2895,6 +2956,18 @@ namespace User.BDHEnhancedControls
             }
 
             return false;
+        }
+
+        private static void ClearConditionBlockEffectiveValues(IEnumerable<ConditionBlock> blocks)
+        {
+            foreach (ConditionBlock block in blocks ?? Enumerable.Empty<ConditionBlock>())
+            {
+                if (block != null)
+                {
+                    block.EffectiveValue = null;
+                    ClearConditionBlockEffectiveValues(block.Children);
+                }
+            }
         }
 
         private bool EvaluateConditionTest(string name, Condition condition)
@@ -3448,6 +3521,8 @@ namespace User.BDHEnhancedControls
                         setting.OverrideValue = setting.DefaultValue;
                     }
                     setting.ActiveCondition = null;
+                    setting.ActiveBlock = null;
+                    ClearConditionBlockEffectiveValues(setting.Blocks);
                     _pendingManualValues.Add(name);
                 }
             }
@@ -3797,6 +3872,7 @@ namespace User.BDHEnhancedControls
         public bool FixedBoolean { get; set; }
         public ExpressionValue ReturnFormula { get; set; } = new ExpressionValue("true", Interpreter.NCalc);
         public List<ConditionBlock> Children { get; set; } = new List<ConditionBlock>();
+        internal object EffectiveValue;
         internal bool ErrorReported;
     }
 
