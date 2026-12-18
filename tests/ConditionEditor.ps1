@@ -197,12 +197,11 @@ $groupValueLabel = $groupTitle.Children | Where-Object {
 if ($null -eq $groupValueLabel -or $groupValueLabel.Text -ne '-' -or $groupValueLabel.Width -ne 54) {
     throw 'Each block must show a stable-width effective return value immediately before its expand button.'
 }
-if ($group.IsExpanded -or $groupFormulaRow.Visibility -ne [System.Windows.Visibility]::Collapsed -or
-    $groupZone.Visibility -ne [System.Windows.Visibility]::Collapsed -or
-    $expandButton.Content.Kind.ToString() -ne 'ChevronRight') {
-    throw 'A new conditional block must be collapsed by default.'
+if (-not $group.IsExpanded -or $groupFormulaRow.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $groupZone.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $expandButton.Content.Kind.ToString() -ne 'ChevronDown') {
+    throw 'A newly added conditional block must be expanded.'
 }
-Click-Button $expandButton
 $nameEditor = $groupTitle.Children | Where-Object { $_ -is [System.Windows.Controls.TextBox] }
 $sourceParameters = New-Object System.Windows.Interop.HwndSourceParameters('ConditionEditorRenameTests')
 $sourceParameters.Width = 800
@@ -480,11 +479,10 @@ $leafType = $leafEditor.Children | Where-Object { $_ -is [System.Windows.Control
 $leafExpandButton = $leafTitle.Children | Where-Object {
     $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }
-if ($leaf.IsExpanded -or $leafEditor.Visibility -ne [System.Windows.Visibility]::Collapsed -or
-    $leafExpandButton.Content.Kind.ToString() -ne 'ChevronRight') {
-    throw 'A new return-value block must be collapsed by default.'
+if (-not $leaf.IsExpanded -or $leafEditor.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $leafExpandButton.Content.Kind.ToString() -ne 'ChevronDown') {
+    throw 'A newly added return-value block must be expanded.'
 }
-Click-Button $leafExpandButton
 $leafValueLabel = $leafTitle.Children | Where-Object {
     $_ -is [System.Windows.Controls.TextBlock] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
 }
@@ -551,7 +549,6 @@ if ($secondLeaf.ReturnFormula.Expression -ne '[Gear] * 100') {
 $secondLeafButton = $secondLeafCard.Child.Children[0].Children | Where-Object {
     $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }
-Click-Button $secondLeafButton
 Click-Button $secondLeafButton
 if ($secondLeafEditor.Visibility -ne [System.Windows.Visibility]::Collapsed) {
     throw 'A formula return-value editor must be hidden when collapsed.'
@@ -655,9 +652,15 @@ if ($group.Children.Count -ne 4 -or $group.Children[3].Kind -ne [Enum]::Parse($b
 }
 
 $selectBlock.Invoke($plugin, [object[]]@($setting, $setting.Blocks, $list, $group, $groupCard))
+$setBlockExpanded = $pluginType.GetMethod('SetConditionBlockExpanded', $flags)
+$setBlockExpanded.Invoke($plugin, [object[]]@($group, $false, $false))
+$setBlockExpanded.Invoke($plugin, [object[]]@($leaf, $false, $false))
+$parameterExpander.IsExpanded = $false
 Click-Button $addConditional
 if ($group.Children.Count -ne 5 -or
-    $group.Children[4].Kind -ne [Enum]::Parse($blockKind, 'Conditional')) {
+    $group.Children[4].Kind -ne [Enum]::Parse($blockKind, 'Conditional') -or
+    -not $group.IsExpanded -or -not $group.Children[4].IsExpanded -or
+    -not $parameterExpander.IsExpanded -or $leaf.IsExpanded) {
     throw 'Adding a conditional block to a selected group did not create a nested group.'
 }
 $nestedGroup = $group.Children[4]
@@ -666,10 +669,15 @@ if ($nestedCard.Opacity -ge 1) {
     throw 'A conditional sibling after a return-value block must be grayed.'
 }
 $selectBlock.Invoke($plugin, [object[]]@($setting, $group.Children, $groupChildren, $nestedGroup, $nestedCard.PSObject.BaseObject))
+$setBlockExpanded.Invoke($plugin, [object[]]@($group, $false, $false))
+$setBlockExpanded.Invoke($plugin, [object[]]@($nestedGroup, $false, $false))
+$parameterExpander.IsExpanded = $false
 Click-Button $addReturn
 if ($nestedGroup.Children.Count -ne 1 -or
-    $nestedGroup.Children[0].Kind -ne [Enum]::Parse($blockKind, 'ReturnValue')) {
-    throw 'A nested conditional group could not receive its own return-value leaf.'
+    $nestedGroup.Children[0].Kind -ne [Enum]::Parse($blockKind, 'ReturnValue') -or
+    -not $group.IsExpanded -or -not $nestedGroup.IsExpanded -or
+    -not $nestedGroup.Children[0].IsExpanded -or -not $parameterExpander.IsExpanded -or $leaf.IsExpanded) {
+    throw 'Adding a nested return must expand the new block and every ancestor without opening sibling branches.'
 }
 $nestedLeafCard = $nestedGroup.Children[0]
 $nestedLeafVisual = $nestedCard.Child.Children[2].Child.Children | Where-Object {

@@ -1499,6 +1499,7 @@ namespace User.BDHEnhancedControls
                     FixedBoolean = setting.DefaultBoolean
                 };
                 AddBlockAtSelection(setting, name, isBoolean, blocksPanel, leaf);
+                expand.IsExpanded = true;
             };
             addConditionalButton.Click += (sender, args) =>
             {
@@ -1509,6 +1510,7 @@ namespace User.BDHEnhancedControls
                     ConditionFormula = new ExpressionValue("", Interpreter.NCalc)
                 };
                 AddBlockAtSelection(setting, name, isBoolean, blocksPanel, group);
+                expand.IsExpanded = true;
             };
             blockToolbar.Children.Add(addReturnButton);
             blockToolbar.Children.Add(addConditionalButton);
@@ -1655,7 +1657,21 @@ namespace User.BDHEnhancedControls
             {
                 MoveLastVisualChildAfter(targetPanel, _selectedBlockBorder);
             }
+            ExpandConditionBlockPath(setting.Blocks, block);
             RefreshConditionBlockStates(targetPanel, targetSiblings);
+        }
+
+        private bool ExpandConditionBlockPath(IEnumerable<ConditionBlock> blocks, ConditionBlock target)
+        {
+            foreach (ConditionBlock block in blocks ?? Enumerable.Empty<ConditionBlock>())
+            {
+                if (block != null && (ReferenceEquals(block, target) || ExpandConditionBlockPath(block.Children, target)))
+                {
+                    SetConditionBlockExpanded(block, true, false);
+                    return true;
+                }
+            }
+            return false;
         }
 
         private void AddConditionBlockAtSelection(ConditionalValue setting, string settingName,
