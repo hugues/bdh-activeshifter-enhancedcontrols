@@ -1945,6 +1945,7 @@ namespace User.BDHEnhancedControls
             title.Children.Add(actions);
 
             Border childrenZone = null;
+            Grid formulaArea = null;
             if (block.Kind == ConditionBlockKind.Conditional)
             {
                 var expandIcon = new SHMaterialIconContentControl
@@ -1967,6 +1968,10 @@ namespace User.BDHEnhancedControls
                 {
                     block.IsExpanded = !block.IsExpanded;
                     expandIcon.Kind = block.IsExpanded ? PackIconMaterialKind.ChevronDown : PackIconMaterialKind.ChevronRight;
+                    if (formulaArea != null)
+                    {
+                        formulaArea.Visibility = block.IsExpanded ? Visibility.Visible : Visibility.Collapsed;
+                    }
                     if (childrenZone != null)
                     {
                         childrenZone.Visibility = block.IsExpanded ? Visibility.Visible : Visibility.Collapsed;
@@ -1989,7 +1994,7 @@ namespace User.BDHEnhancedControls
             title.MouseLeave += (sender, args) => actions.Visibility = Visibility.Collapsed;
             root.Children.Add(title);
 
-            var formulaArea = new Grid { Margin = new Thickness(28, 2, 8, 2) };
+            formulaArea = new Grid { Margin = new Thickness(28, 2, 8, 2) };
             formulaArea.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 0 });
             var formula = new FormulaPicker
             {
@@ -2006,6 +2011,7 @@ namespace User.BDHEnhancedControls
 
             if (block.Kind == ConditionBlockKind.Conditional)
             {
+                formulaArea.Visibility = block.IsExpanded ? Visibility.Visible : Visibility.Collapsed;
                 DependencyPropertyDescriptor.FromProperty(FormulaPickerBase.ExpressionProperty, typeof(FormulaPicker))
                     .AddValueChanged(formula, (sender, args) => block.ConditionFormula = formula.Expression);
                 root.Children.Add(formulaArea);

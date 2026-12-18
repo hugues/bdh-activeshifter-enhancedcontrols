@@ -205,11 +205,13 @@ try {
     }
     Click-Button $expandButton
     if ($group.IsExpanded -or $groupZone.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+        $groupFormulaRow.Visibility -ne [System.Windows.Visibility]::Collapsed -or
         $expandButton.Content.Kind.ToString() -ne 'ChevronRight') {
         throw 'The expand button must collapse the children and update its chevron.'
     }
     Click-Button $expandButton
     if (-not $group.IsExpanded -or $groupZone.Visibility -ne [System.Windows.Visibility]::Visible -or
+        $groupFormulaRow.Visibility -ne [System.Windows.Visibility]::Visible -or
         $expandButton.Content.Kind.ToString() -ne 'ChevronDown') {
         throw 'The expand button must expand the children and update its chevron.'
     }
@@ -251,12 +253,14 @@ try {
     $spaceDoubleClick.RoutedEvent = [System.Windows.UIElement]::MouseLeftButtonDownEvent
     $titleSpace.RaiseEvent($spaceDoubleClick)
     if ($group.IsExpanded -or $groupZone.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+        $groupFormulaRow.Visibility -ne [System.Windows.Visibility]::Collapsed -or
         $nameEditor.Visibility -ne [System.Windows.Visibility]::Collapsed) {
         throw 'Double-clicking the empty title space must collapse the group without starting rename.'
     }
     $spaceDoubleClick.Handled = $false
     $titleSpace.RaiseEvent($spaceDoubleClick)
-    if (-not $group.IsExpanded -or $groupZone.Visibility -ne [System.Windows.Visibility]::Visible) {
+    if (-not $group.IsExpanded -or $groupZone.Visibility -ne [System.Windows.Visibility]::Visible -or
+        $groupFormulaRow.Visibility -ne [System.Windows.Visibility]::Visible) {
         throw 'Double-clicking the empty title space again must expand the group.'
     }
 
@@ -310,11 +314,13 @@ $collapsedButton = $collapsedTitle.Children | Where-Object {
     $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
 }
 if ($collapsedZone.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+    $collapsedRoot.Children[1].Visibility -ne [System.Windows.Visibility]::Collapsed -or
     $collapsedButton.Content.Kind.ToString() -ne 'ChevronRight') {
     throw 'A previously collapsed group must restore its collapsed state and chevron.'
 }
 Click-Button $collapsedButton
-if (-not $collapsedBlock.IsExpanded -or $collapsedZone.Visibility -ne [System.Windows.Visibility]::Visible) {
+if (-not $collapsedBlock.IsExpanded -or $collapsedZone.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $collapsedRoot.Children[1].Visibility -ne [System.Windows.Visibility]::Visible) {
     throw 'A restored collapsed group must expand when its chevron is clicked.'
 }
 
