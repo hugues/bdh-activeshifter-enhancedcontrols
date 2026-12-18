@@ -713,8 +713,7 @@ namespace User.BDHEnhancedControls
         private void UpdateActiveShifter(PluginManager pluginManager)
         {
             DevicePlugin bdhPlugin = pluginManager.GetPlugin<DevicePlugin>();
-            if (bdhPlugin == null || bdhPlugin.Settings == null || bdhPlugin.DeviceController == null ||
-                !bdhPlugin.DeviceController.IsConnected)
+            if (bdhPlugin == null || bdhPlugin.Settings == null)
             {
                 lock (_hapticsLock)
                 {

@@ -118,7 +118,7 @@ foreach ($value in @($numericSetting, $hapticsSetting)) {
     $group = [Activator]::CreateInstance($blockType)
     $group.Kind = [Enum]::Parse($kindType, 'Conditional')
     $group.ConditionFormula = [Activator]::CreateInstance($expressionType,
-        [object[]]@('true', [Enum]::Parse($interpreterType, 'NCalc')))
+        [object[]]@('', [Enum]::Parse($interpreterType, 'NCalc')))
     $leaf = [Activator]::CreateInstance($blockType)
     $leaf.Kind = [Enum]::Parse($kindType, 'ReturnValue')
     $leaf.FixedValue = 345
@@ -144,27 +144,27 @@ $updateActiveShifter = $pluginType.GetMethod('UpdateActiveShifter', $flags)
 
 foreach ($connectedController in @($null, $controller)) {
     $devicePluginType.GetField('DeviceController').SetValue($officialPlugin, $connectedController)
+    $device.GrindingStrength = 700
+    $device.ClutchBitingPoint = 900
+    $device.IsEnabled = $false
+    $pendingManual.Add('Clutch Biting Point') | Out-Null
     $updateActiveShifter.Invoke($plugin, [object[]]@($manager.PSObject.BaseObject)) | Out-Null
-    if ($device.GrindingStrength -ne 700 -or $device.ClutchBitingPoint -ne 900 -or $device.IsEnabled -or
-        -not $pendingManual.Contains('Clutch Biting Point') -or
+    if ($device.GrindingStrength -ne 345 -or $device.ClutchBitingPoint -ne 321 -or -not $device.IsEnabled -or
+        $pendingManual.Contains('Clutch Biting Point') -or
         -not $pluginType.GetField('_dynamicSendPending', $flags).GetValue($plugin)) {
-        throw 'A missing or disconnected shifter must not evaluate conditions or consume pending changes.'
+        throw 'A missing or disconnected controller must not stop dynamic evaluation or manual updates.'
     }
-    foreach ($value in @($numericSetting, $hapticsSetting)) {
-        if ($null -ne $value.GetType().GetField('ActiveBlock', $flags).GetValue($value) -or
-            $null -ne $value.GetType().GetField('ActiveCondition', $flags).GetValue($value) -or
-            $null -ne $blockType.GetField('EffectiveValue', $flags).GetValue($value.Blocks[0]) -or
-            $null -ne $blockType.GetField('EffectiveValue', $flags).GetValue($value.Blocks[0].Children[0])) {
-            throw 'Disconnecting the shifter must clear active condition indicators and effective values.'
-        }
+    if ($blockType.GetField('EffectiveValue', $flags).GetValue($numericSetting.Blocks[0]) -ne 345 -or
+        $blockType.GetField('EffectiveValue', $flags).GetValue($hapticsSetting.Blocks[0]) -ne $true) {
+        throw 'A disconnected shifter must still update effective block values.'
     }
 }
 
 $controllerType.GetField('_isConnected', $flags).SetValue($controller, $true)
-foreach ($value in @($numericSetting, $hapticsSetting)) {
-    $value.Blocks[0].ConditionFormula = [Activator]::CreateInstance($expressionType,
-        [object[]]@('', [Enum]::Parse($interpreterType, 'NCalc')))
-}
+$device.GrindingStrength = 700
+$device.ClutchBitingPoint = 900
+$device.IsEnabled = $false
+$pendingManual.Add('Clutch Biting Point') | Out-Null
 $updateActiveShifter.Invoke($plugin, [object[]]@($manager.PSObject.BaseObject)) | Out-Null
 if ($device.GrindingStrength -ne 345 -or $device.ClutchBitingPoint -ne 321 -or -not $device.IsEnabled -or
     $pendingManual.Contains('Clutch Biting Point') -or
