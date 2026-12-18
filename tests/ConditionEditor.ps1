@@ -185,6 +185,12 @@ if ($groupActions.Visibility -ne [System.Windows.Visibility]::Visible) {
 $titleText = $groupTitle.Children | Where-Object {
     $_ -is [System.Windows.Controls.TextBlock] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 1
 }
+$titleSpace = $groupTitle.Children | Where-Object {
+    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 1
+}
+$expandButton = $groupTitle.Children | Where-Object {
+    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+}
 $nameEditor = $groupTitle.Children | Where-Object { $_ -is [System.Windows.Controls.TextBox] }
 $sourceParameters = New-Object System.Windows.Interop.HwndSourceParameters('ConditionEditorRenameTests')
 $sourceParameters.Width = 800
@@ -192,6 +198,68 @@ $sourceParameters.Height = 600
 $presentationSource = New-Object System.Windows.Interop.HwndSource($sourceParameters)
 $presentationSource.RootVisual = $parent
 try {
+    if ($null -eq $expandButton -or $expandButton.Width -lt 26 -or $expandButton.Height -lt 28 -or
+        $expandButton.Content.IconSize -gt $expandButton.Height -or
+        $expandButton.Content.Kind.ToString() -ne 'ChevronDown') {
+        throw 'A conditional group must display a correctly sized expand button and chevron.'
+    }
+    Click-Button $expandButton
+    if ($group.IsExpanded -or $groupZone.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+        $expandButton.Content.Kind.ToString() -ne 'ChevronRight') {
+        throw 'The expand button must collapse the children and update its chevron.'
+    }
+    Click-Button $expandButton
+    if (-not $group.IsExpanded -or $groupZone.Visibility -ne [System.Windows.Visibility]::Visible -or
+        $expandButton.Content.Kind.ToString() -ne 'ChevronDown') {
+        throw 'The expand button must expand the children and update its chevron.'
+    }
+
+    $groupTitle.Measure((New-Object System.Windows.Size(500, [double]::PositiveInfinity)))
+    $groupTitle.Arrange((New-Object System.Windows.Rect(0, 0, 500, $groupTitle.DesiredSize.Height)))
+    if ($titleText.HorizontalAlignment -ne [System.Windows.HorizontalAlignment]::Left -or
+        $titleText.ActualWidth -le 0 -or $titleText.ActualWidth -ge $titleSpace.ActualWidth) {
+        throw 'A short title must occupy only its actual text width, leaving a separate empty area.'
+    }
+    $gapPoint = $titleSpace.TranslatePoint(
+        (New-Object System.Windows.Point(($titleSpace.ActualWidth - 10), ($titleSpace.ActualHeight / 2))), $groupTitle)
+    $gapHit = [System.Windows.Media.VisualTreeHelper]::HitTest($groupTitle, $gapPoint)
+    if ($null -eq $gapHit -or -not [object]::ReferenceEquals($gapHit.VisualHit, $titleSpace)) {
+        throw 'A click in the free space after a short title must target the empty title area.'
+    }
+    $shortTitle = $titleText.Text
+    $titleText.Text = 'A very long conditional block title that should use the entire available title area without covering the buttons'
+    $titleText.InvalidateMeasure()
+    $groupTitle.InvalidateMeasure()
+    $groupTitle.Measure((New-Object System.Windows.Size(500, [double]::PositiveInfinity)))
+    $groupTitle.Arrange((New-Object System.Windows.Rect(0, 0, 500, $groupTitle.DesiredSize.Height)))
+    if ($titleText.ActualWidth -lt $titleSpace.ActualWidth - 12 -or
+        $titleText.ActualWidth -gt $titleSpace.ActualWidth) {
+        throw "A long title must consume its available space (text=$($titleText.ActualWidth), space=$($titleSpace.ActualWidth), column=$($groupTitle.ColumnDefinitions[1].ActualWidth))."
+    }
+    $textPoint = $titleText.TranslatePoint(
+        (New-Object System.Windows.Point(($titleText.ActualWidth / 2), ($titleText.ActualHeight / 2))), $groupTitle)
+    $textHit = [System.Windows.Media.VisualTreeHelper]::HitTest($groupTitle, $textPoint)
+    if ($null -eq $textHit -or -not [object]::ReferenceEquals($textHit.VisualHit, $titleText)) {
+        throw 'A click on a long title must target the text, not the empty title area.'
+    }
+    $titleText.Text = $shortTitle
+
+    $spaceDoubleClick = New-Object System.Windows.Input.MouseButtonEventArgs(
+        [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
+    [System.Windows.Input.MouseButtonEventArgs].GetProperty('ClickCount').GetSetMethod($true).Invoke(
+        $spaceDoubleClick, [object[]]@(2)) | Out-Null
+    $spaceDoubleClick.RoutedEvent = [System.Windows.UIElement]::MouseLeftButtonDownEvent
+    $titleSpace.RaiseEvent($spaceDoubleClick)
+    if ($group.IsExpanded -or $groupZone.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+        $nameEditor.Visibility -ne [System.Windows.Visibility]::Collapsed) {
+        throw 'Double-clicking the empty title space must collapse the group without starting rename.'
+    }
+    $spaceDoubleClick.Handled = $false
+    $titleSpace.RaiseEvent($spaceDoubleClick)
+    if (-not $group.IsExpanded -or $groupZone.Visibility -ne [System.Windows.Visibility]::Visible) {
+        throw 'Double-clicking the empty title space again must expand the group.'
+    }
+
     $doubleClick = New-Object System.Windows.Input.MouseButtonEventArgs(
         [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
     [System.Windows.Input.MouseButtonEventArgs].GetProperty('ClickCount').GetSetMethod($true).Invoke(
@@ -224,6 +292,30 @@ try {
 finally {
     $presentationSource.RootVisual = $null
     $presentationSource.Dispose()
+}
+$conditionBlockType = $assembly.GetType('User.BDHEnhancedControls.ConditionBlock', $true)
+$collapsedBlock = [Activator]::CreateInstance($conditionBlockType)
+$collapsedBlock.Kind = [Enum]::Parse($blockKind, 'Conditional')
+$collapsedBlock.IsExpanded = $false
+$collapsedSiblingsType = [Collections.Generic.List``1].MakeGenericType($conditionBlockType)
+$collapsedSiblings = [Activator]::CreateInstance($collapsedSiblingsType)
+$collapsedSiblings.Add($collapsedBlock)
+$collapsedPanel = New-Object System.Windows.Controls.StackPanel
+$pluginType.GetMethod('AddConditionBlockEditor', $flags).Invoke($plugin, [object[]]@(
+    $collapsedPanel.PSObject.BaseObject, 'Grinding Strength', $setting, $collapsedSiblings, $collapsedBlock, $false))
+$collapsedRoot = $collapsedPanel.Children[0].Child
+$collapsedTitle = $collapsedRoot.Children[0]
+$collapsedZone = $collapsedRoot.Children[2]
+$collapsedButton = $collapsedTitle.Children | Where-Object {
+    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+}
+if ($collapsedZone.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+    $collapsedButton.Content.Kind.ToString() -ne 'ChevronRight') {
+    throw 'A previously collapsed group must restore its collapsed state and chevron.'
+}
+Click-Button $collapsedButton
+if (-not $collapsedBlock.IsExpanded -or $collapsedZone.Visibility -ne [System.Windows.Visibility]::Visible) {
+    throw 'A restored collapsed group must expand when its chevron is clicked.'
 }
 
 $selectBlock = $pluginType.GetMethod('SelectConditionBlock', [Reflection.BindingFlags]'Instance,NonPublic')

@@ -1823,6 +1823,7 @@ namespace User.BDHEnhancedControls
             {
                 Text = block.Name,
                 FontWeight = FontWeights.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
@@ -1870,8 +1871,11 @@ namespace User.BDHEnhancedControls
                     args.Handled = true;
                 }
             };
+            var titleSpace = new Border { Background = Brushes.Transparent };
+            Grid.SetColumn(titleSpace, 1);
             Grid.SetColumn(titleText, 1);
             Grid.SetColumn(nameEditor, 1);
+            title.Children.Add(titleSpace);
             title.Children.Add(titleText);
             title.Children.Add(nameEditor);
 
@@ -1940,28 +1944,45 @@ namespace User.BDHEnhancedControls
             Grid.SetColumn(actions, 2);
             title.Children.Add(actions);
 
-            SHExpander expander = null;
+            Border childrenZone = null;
             if (block.Kind == ConditionBlockKind.Conditional)
             {
-                expander = new SHExpander
+                var expandIcon = new SHMaterialIconContentControl
                 {
-                    Header = string.Empty,
-                    Width = 24,
-                    Height = 18,
-                    HorizontalAlignment = HorizontalAlignment.Right,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    HeaderPadding = new Thickness(0),
-                    ToggleButtonMargin = new Thickness(0),
-                    ExpanderMargin = new Thickness(0),
-                    ExpandedBottomSpacer = 0
+                    Kind = block.IsExpanded ? PackIconMaterialKind.ChevronDown : PackIconMaterialKind.ChevronRight,
+                    IconSize = 16
                 };
-                expander.SetBinding(Expander.IsExpandedProperty, new Binding("IsExpanded")
+                var expandButton = new SHButtonChromeless
                 {
-                    Source = block,
-                    Mode = BindingMode.TwoWay
-                });
-                Grid.SetColumn(expander, 3);
-                title.Children.Add(expander);
+                    Content = expandIcon,
+                    Width = 26,
+                    Height = 28,
+                    Padding = new Thickness(0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    ToolTip = SLoc.GetValue("BDHEnhancedControls_ExpandBlock", "Expand or collapse")
+                };
+                System.Windows.Automation.AutomationProperties.SetName(expandButton,
+                    SLoc.GetValue("BDHEnhancedControls_ExpandBlock", "Expand or collapse"));
+                Action toggleExpanded = () =>
+                {
+                    block.IsExpanded = !block.IsExpanded;
+                    expandIcon.Kind = block.IsExpanded ? PackIconMaterialKind.ChevronDown : PackIconMaterialKind.ChevronRight;
+                    if (childrenZone != null)
+                    {
+                        childrenZone.Visibility = block.IsExpanded ? Visibility.Visible : Visibility.Collapsed;
+                    }
+                };
+                expandButton.Click += (sender, args) => toggleExpanded();
+                titleSpace.MouseLeftButtonDown += (sender, args) =>
+                {
+                    if (args.ClickCount == 2)
+                    {
+                        toggleExpanded();
+                        args.Handled = true;
+                    }
+                };
+                Grid.SetColumn(expandButton, 3);
+                title.Children.Add(expandButton);
             }
 
             title.MouseEnter += (sender, args) => actions.Visibility = Visibility.Visible;
@@ -1994,14 +2015,10 @@ namespace User.BDHEnhancedControls
                     Background = Brushes.Transparent,
                     MinHeight = 26
                 };
-                var childrenZone = CreateConditionDropZone(childrenPanel);
+                childrenZone = CreateConditionDropZone(childrenPanel);
                 childrenZone.Margin = new Thickness(20, 4, 0, 0);
+                childrenZone.Visibility = block.IsExpanded ? Visibility.Visible : Visibility.Collapsed;
                 _blockChildrenPanels[block] = childrenPanel;
-                childrenZone.SetBinding(UIElement.VisibilityProperty, new Binding("IsExpanded")
-                {
-                    Source = expander,
-                    Converter = new BooleanToVisibilityConverter()
-                });
                 foreach (ConditionBlock child in block.Children ?? new List<ConditionBlock>())
                 {
                     AddConditionBlockEditor(childrenPanel, settingName, setting, block.Children, child, isBoolean);
