@@ -3882,7 +3882,7 @@ namespace User.BDHEnhancedControls
         public ConditionBlockKind Kind { get; set; }
         public string Name { get; set; } = "Block";
         public bool Enabled { get; set; } = true;
-        public bool IsExpanded { get; set; } = true;
+        public bool IsExpanded { get; set; }
         public ExpressionValue ConditionFormula { get; set; } = new ExpressionValue("", Interpreter.NCalc);
         public ReturnValueMode ReturnMode { get; set; } = ReturnValueMode.Fixed;
         public int FixedValue { get; set; }

@@ -197,6 +197,12 @@ $groupValueLabel = $groupTitle.Children | Where-Object {
 if ($null -eq $groupValueLabel -or $groupValueLabel.Text -ne '-' -or $groupValueLabel.Width -ne 54) {
     throw 'Each block must show a stable-width effective return value immediately before its expand button.'
 }
+if ($group.IsExpanded -or $groupFormulaRow.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+    $groupZone.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+    $expandButton.Content.Kind.ToString() -ne 'ChevronRight') {
+    throw 'A new conditional block must be collapsed by default.'
+}
+Click-Button $expandButton
 $nameEditor = $groupTitle.Children | Where-Object { $_ -is [System.Windows.Controls.TextBox] }
 $sourceParameters = New-Object System.Windows.Interop.HwndSourceParameters('ConditionEditorRenameTests')
 $sourceParameters.Width = 800
@@ -472,6 +478,11 @@ $leafType = $leafEditor.Children | Where-Object { $_ -is [System.Windows.Control
 $leafExpandButton = $leafTitle.Children | Where-Object {
     $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }
+if ($leaf.IsExpanded -or $leafEditor.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+    $leafExpandButton.Content.Kind.ToString() -ne 'ChevronRight') {
+    throw 'A new return-value block must be collapsed by default.'
+}
+Click-Button $leafExpandButton
 $leafValueLabel = $leafTitle.Children | Where-Object {
     $_ -is [System.Windows.Controls.TextBlock] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
 }
@@ -538,6 +549,7 @@ if ($secondLeaf.ReturnFormula.Expression -ne '[Gear] * 100') {
 $secondLeafButton = $secondLeafCard.Child.Children[0].Children | Where-Object {
     $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }
+Click-Button $secondLeafButton
 Click-Button $secondLeafButton
 if ($secondLeafEditor.Visibility -ne [System.Windows.Visibility]::Collapsed) {
     throw 'A formula return-value editor must be hidden when collapsed.'
