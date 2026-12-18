@@ -178,4 +178,46 @@ if ($null -ne $blockType.GetField('EffectiveValue', $flags).GetValue($numericSet
     throw 'Disabling dynamic mode must clear effective values for the whole block tree.'
 }
 
+$loggingType = [Reflection.Assembly]::LoadFrom((Join-Path $SimHubPath 'SimHub.Logging.dll')).GetType('SimHub.Logging', $true)
+$logger = $loggingType.GetProperty('Current').GetValue($null, $null)
+$repository = $logger.Logger.Repository
+$rootLogger = $repository.Root
+$previousLevel = $rootLogger.Level
+$previousConfigured = $repository.Configured
+$memoryAppender = New-Object log4net.Appender.MemoryAppender
+$rootLogger.AddAppender($memoryAppender)
+$rootLogger.Level = [log4net.Core.Level]::All
+$repository.Configured = $true
+try {
+    $sendSettings = $pluginType.GetMethod('SendSettings', $flags)
+    $controllerType.GetField('_isConnected', $flags).SetValue($controller, $false)
+    foreach ($settingName in @('dynamic settings', 'manual override', 'dynamic settings')) {
+        $sent = $sendSettings.Invoke($plugin, [object[]]@($officialPlugin, $settingName))
+        if ($sent) { throw 'A disconnected shifter must not report a successful send.' }
+    }
+    $warnings = @($memoryAppender.GetEvents() | Where-Object {
+        $_.RenderedMessage -like '*the shifter is not connected.*'
+    })
+    if ($warnings.Count -ne 1) {
+        throw "Repeated sends during one disconnection must log exactly one warning (actual: $($warnings.Count))."
+    }
+
+    $controllerType.GetField('_isConnected', $flags).SetValue($controller, $true)
+    $updateActiveShifter.Invoke($plugin, [object[]]@($manager.PSObject.BaseObject)) | Out-Null
+    $controllerType.GetField('_isConnected', $flags).SetValue($controller, $false)
+    $sendSettings.Invoke($plugin, [object[]]@($officialPlugin, 'dynamic settings')) | Out-Null
+    $warnings = @($memoryAppender.GetEvents() | Where-Object {
+        $_.RenderedMessage -like '*the shifter is not connected.*'
+    })
+    if ($warnings.Count -ne 2) {
+        throw "A new disconnection after reconnecting must log one new warning (actual: $($warnings.Count))."
+    }
+}
+finally {
+    $rootLogger.RemoveAppender($memoryAppender) | Out-Null
+    $rootLogger.Level = $previousLevel
+    $repository.Configured = $previousConfigured
+    $memoryAppender.Close()
+}
+
 Write-Output 'Dynamic default transition tests passed.'

@@ -55,6 +55,7 @@ namespace User.BDHEnhancedControls
 
         private readonly object _hapticsLock = new object();
         private readonly object _deviceSendLock = new object();
+        private volatile bool _disconnectedWarningReported;
         private DynamicSettings _dynamicSettings = new DynamicSettings();
         private NCalcEngineBase _formulaEngine;
         private bool _dynamicSendPending;
@@ -728,6 +729,18 @@ namespace User.BDHEnhancedControls
                     }
                 }
                 return;
+            }
+
+            if (_disconnectedWarningReported && bdhPlugin.DeviceController != null &&
+                bdhPlugin.DeviceController.IsConnected)
+            {
+                lock (_deviceSendLock)
+                {
+                    if (bdhPlugin.DeviceController != null && bdhPlugin.DeviceController.IsConnected)
+                    {
+                        _disconnectedWarningReported = false;
+                    }
+                }
             }
 
             bool shouldSend = false;
@@ -3719,11 +3732,16 @@ namespace User.BDHEnhancedControls
 
                 if (!bdhPlugin.DeviceController.IsConnected)
                 {
-                    SimHub.Logging.Current.Warn(
-                        "BDH Active Shifter – Enhanced Controls: " + settingName + " changed, but the shifter is not connected.");
+                    if (!_disconnectedWarningReported)
+                    {
+                        SimHub.Logging.Current.Warn(
+                            "BDH Active Shifter – Enhanced Controls: " + settingName + " changed, but the shifter is not connected.");
+                        _disconnectedWarningReported = true;
+                    }
                     return false;
                 }
 
+                _disconnectedWarningReported = false;
                 if (!bdhPlugin.DeviceController.SendSettings())
                 {
                     SimHub.Logging.Current.Error(
