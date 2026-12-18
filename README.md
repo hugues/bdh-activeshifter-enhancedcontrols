@@ -144,6 +144,7 @@ If the build fails:
   Native profiles are stored in SimHub's common plugin settings.
 
 Each parameter needs at least one condition before dynamic mode can be enabled.
+Dynamic conditions are not evaluated while the shifter is disconnected; evaluation resumes when it reconnects.
 For numeric parameters, disabling dynamic mode initially applies the fallback.
 For haptics, disabling dynamic mode instead applies **Off**, without changing
 the fallback. **Toggle Dynamic Haptics** switches dynamic mode; **Toggle

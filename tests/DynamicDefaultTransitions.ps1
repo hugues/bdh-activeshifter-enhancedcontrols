@@ -90,4 +90,81 @@ if ($device.GrindingStrength -ne 400) {
     throw 'A pending manual value was applied after dynamic mode was re-enabled.'
 }
 
+$plugin = [Activator]::CreateInstance($pluginType)
+$device = [Activator]::CreateInstance($settingsType)
+$manager = New-Object SimHub.Plugins.PluginManager
+$managerType = $manager.GetType()
+$pluginsField = $managerType.GetField('plugins', $flags)
+$plugins = $pluginsField.GetValue($manager)
+$instanceType = $pluginsField.FieldType.GetGenericArguments()[0]
+$devicePluginType = $officialAssembly.GetType('User.ActiveShifter.DevicePlugin', $true)
+$controllerType = $officialAssembly.GetType('User.ActiveShifter.DeviceController', $true)
+$officialPlugin = [System.Runtime.Serialization.FormatterServices]::GetUninitializedObject($devicePluginType)
+$controller = [System.Runtime.Serialization.FormatterServices]::GetUninitializedObject($controllerType)
+$devicePluginType.GetField('Settings').SetValue($officialPlugin, $device)
+$pluginInstance = [Activator]::CreateInstance($instanceType, [object[]]@($officialPlugin))
+([System.Collections.IList]$plugins).Add($pluginInstance) | Out-Null
+
+$dynamicSettings = $settingsField.GetValue($plugin)
+$numericSetting = $dynamicSettings.Values['Grinding Strength']
+$hapticsSetting = $dynamicSettings.Values['Haptics']
+$manualSetting = $dynamicSettings.Values['Clutch Biting Point']
+$blockType = $assembly.GetType('User.BDHEnhancedControls.ConditionBlock', $true)
+$kindType = $assembly.GetType('User.BDHEnhancedControls.ConditionBlockKind', $true)
+$simhubAssembly = [SimHub.Plugins.PluginManager].Assembly
+$expressionType = $simhubAssembly.GetType('SimHub.Plugins.OutputPlugins.Dash.GLCDTemplating.ExpressionValue', $true)
+$interpreterType = $simhubAssembly.GetType('SimHub.Plugins.OutputPlugins.Dash.GLCDTemplating.Interpreter', $true)
+foreach ($value in @($numericSetting, $hapticsSetting)) {
+    $group = [Activator]::CreateInstance($blockType)
+    $group.Kind = [Enum]::Parse($kindType, 'Conditional')
+    $group.ConditionFormula = [Activator]::CreateInstance($expressionType,
+        [object[]]@('true', [Enum]::Parse($interpreterType, 'NCalc')))
+    $leaf = [Activator]::CreateInstance($blockType)
+    $leaf.Kind = [Enum]::Parse($kindType, 'ReturnValue')
+    $leaf.FixedValue = 345
+    $leaf.FixedBoolean = $true
+    $group.Children.Add($leaf)
+    $value.Blocks.Add($group)
+    $value.GetType().GetField('ActiveBlock', $flags).SetValue($value, $leaf)
+    $value.GetType().GetField('ActiveCondition', $flags).SetValue($value,
+        [Activator]::CreateInstance($conditionType))
+}
+$manualSetting.AutoUpdateEnabled = $false
+$manualSetting.OverrideValue = 321
+$pendingManual = $pluginType.GetField('_pendingManualValues', $flags).GetValue($plugin)
+$pendingManual.Add('Clutch Biting Point') | Out-Null
+$device.GrindingStrength = 700
+$device.ClutchBitingPoint = 900
+$device.IsEnabled = $false
+$pluginType.GetField('_dynamicSendPending', $flags).SetValue($plugin, $true)
+$pluginType.GetField('_nextDynamicSendAttempt', $flags).SetValue($plugin, [DateTime]::MaxValue)
+$updateActiveShifter = $pluginType.GetMethod('UpdateActiveShifter', $flags)
+
+foreach ($connectedController in @($null, $controller)) {
+    $devicePluginType.GetField('DeviceController').SetValue($officialPlugin, $connectedController)
+    $updateActiveShifter.Invoke($plugin, [object[]]@($manager.PSObject.BaseObject)) | Out-Null
+    if ($device.GrindingStrength -ne 700 -or $device.ClutchBitingPoint -ne 900 -or $device.IsEnabled -or
+        -not $pendingManual.Contains('Clutch Biting Point') -or
+        -not $pluginType.GetField('_dynamicSendPending', $flags).GetValue($plugin)) {
+        throw 'A missing or disconnected shifter must not evaluate conditions or consume pending changes.'
+    }
+    foreach ($value in @($numericSetting, $hapticsSetting)) {
+        if ($null -ne $value.GetType().GetField('ActiveBlock', $flags).GetValue($value) -or
+            $null -ne $value.GetType().GetField('ActiveCondition', $flags).GetValue($value)) {
+            throw 'Disconnecting the shifter must clear active condition indicators.'
+        }
+    }
+}
+
+$controllerType.GetField('_isConnected', $flags).SetValue($controller, $true)
+foreach ($value in @($numericSetting, $hapticsSetting)) {
+    $value.Blocks[0].ConditionFormula = [Activator]::CreateInstance($expressionType,
+        [object[]]@('', [Enum]::Parse($interpreterType, 'NCalc')))
+}
+$updateActiveShifter.Invoke($plugin, [object[]]@($manager.PSObject.BaseObject)) | Out-Null
+if ($device.GrindingStrength -ne 345 -or $device.ClutchBitingPoint -ne 321 -or -not $device.IsEnabled -or
+    $pendingManual.Contains('Clutch Biting Point')) {
+    throw 'Reconnecting the shifter must resume dynamic evaluation and apply pending manual values.'
+}
+
 Write-Output 'Dynamic default transition tests passed.'
