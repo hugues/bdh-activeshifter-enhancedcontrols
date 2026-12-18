@@ -137,6 +137,7 @@ If the build fails:
 - Uses SimHub's profiles manager to save and restore parameter settings (fallback values, conditions and
   dynamic mode). Input bindings, block order and expansion state are not part of profiles. Select or manage
   profiles at the top of the Settings page; automatic selection follows SimHub's best-match rules.
+    New profiles start with default values and no conditions; duplicating a profile retains its settings.
   Existing JSON profiles in `PluginsData\BDHEnhancedControls\Profiles` are imported once and left untouched.
   Review each imported profile's game and car selections in the manager: the former car model text may not
   be the car ID expected by SimHub, and native automatic-selection rules differ from the previous ones.

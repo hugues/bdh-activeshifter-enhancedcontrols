@@ -166,6 +166,32 @@ internal static class Program
             "Migration changed the interface state.");
 
         var first = settings.CurrentProfile;
+        var duplicate = first.Clone();
+        Require(JToken.DeepEquals(duplicate.Values, first.Values),
+            "Duplicating a profile did not preserve its values and conditions.");
+        duplicate.Values["Spring Strength"]["DefaultValue"] = 101;
+        Require((int)first.Values["Spring Strength"]["DefaultValue"] == 640,
+            "Editing a duplicated profile modified the original profile.");
+
+        var empty = new BdhNativeProfile { Name = "Empty" };
+        settings.SetProfileDefaults(empty);
+        var emptyValues = empty.ToParameterProfile().Values;
+        Require(emptyValues.Count == state.Values.Count && emptyValues.Values.All(value =>
+            value.DefaultValue == 0 && !value.DefaultBoolean &&
+            value.Conditions.Count == 0 && value.Blocks.Count == 0 &&
+            !value.OverrideValue.HasValue && !value.OverrideBoolean.HasValue),
+            "A new profile inherited values or conditions from the current profile.");
+        settings.AddProfile(empty, false);
+        settings.CurrentProfile = empty;
+        Require(state.Values.Values.All(value => value.DefaultValue == 0 && !value.DefaultBoolean &&
+            value.Conditions.Count == 0 && value.Blocks.Count == 0 && !value.AutoUpdateEnabled),
+            "Activating a new profile retained values or conditions from the previous profile.");
+        settings.CurrentProfile = first;
+        Require(state.Values["Spring Strength"].DefaultValue == 640 &&
+            state.Values["Spring Strength"].Blocks.Count == 1,
+            "Switching back from a new profile did not restore the previous profile.");
+        settings.RemoveProfile(empty);
+
         state.Values["Spring Strength"].DefaultValue = 222;
         var second = new BdhNativeProfile { Name = "Second", Values = (JObject)first.Values.DeepClone() };
         second.Values["Spring Strength"]["DefaultValue"] = 800;
