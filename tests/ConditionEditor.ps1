@@ -191,11 +191,13 @@ $titleSpace = $groupTitle.Children | Where-Object {
 $expandButton = $groupTitle.Children | Where-Object {
     $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }
-$groupValueLabel = $groupTitle.Children | Where-Object {
-    $_ -is [System.Windows.Controls.TextBlock] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+$groupValueBox = $groupTitle.Children | Where-Object {
+    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
 }
-if ($null -eq $groupValueLabel -or $groupValueLabel.Text -ne '-' -or $groupValueLabel.Width -ne 54) {
-    throw 'Each block must show a stable-width effective return value immediately before its expand button.'
+$groupValueLabel = $groupValueBox.Child
+if ($null -eq $groupValueLabel -or $groupValueLabel.Text -ne '' -or $groupValueBox.Width -ne 78 -or
+    $groupValueBox.Background.Color.R -ge $groupCard.Background.Color.R) {
+    throw 'Each block must show an initially empty, darker value box immediately before its expand button.'
 }
 if (-not $group.IsExpanded -or $groupFormulaRow.Visibility -ne [System.Windows.Visibility]::Visible -or
     $groupZone.Visibility -ne [System.Windows.Visibility]::Visible -or
@@ -229,6 +231,15 @@ try {
 
     $groupTitle.Measure((New-Object System.Windows.Size(500, [double]::PositiveInfinity)))
     $groupTitle.Arrange((New-Object System.Windows.Rect(0, 0, 500, $groupTitle.DesiredSize.Height)))
+    $frenchResources = [xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Languages\User.BDHEnhancedControls.fr.resx') -Raw -Encoding UTF8)
+    $frenchDisabled = ($frenchResources.root.data | Where-Object { $_.name -eq 'BDHEnhancedControls_Disabled' }).value
+    $groupValueLabel.Text = $frenchDisabled
+    $groupValueLabel.Measure((New-Object System.Windows.Size([double]::PositiveInfinity, [double]::PositiveInfinity)))
+    if ($groupValueLabel.DesiredSize.Width -gt $groupValueBox.Width - $groupValueBox.Padding.Left - $groupValueBox.Padding.Right -or
+        $groupValueLabel.DesiredSize.Height -gt $groupValueBox.Height - $groupValueBox.Padding.Top - $groupValueBox.Padding.Bottom) {
+        throw 'The value box must fit the complete localized Disabled label.'
+    }
+    $groupValueLabel.Text = ''
     if ($titleText.HorizontalAlignment -ne [System.Windows.HorizontalAlignment]::Left -or
         $titleText.ActualWidth -le 0 -or $titleText.ActualWidth -ge $titleSpace.ActualWidth) {
         throw 'A short title must occupy only its actual text width, leaving a separate empty area.'
@@ -484,11 +495,12 @@ if (-not $leaf.IsExpanded -or $leafEditor.Visibility -ne [System.Windows.Visibil
     $leafExpandButton.Content.Kind.ToString() -ne 'ChevronDown') {
     throw 'A newly added return-value block must be expanded.'
 }
-$leafValueLabel = $leafTitle.Children | Where-Object {
-    $_ -is [System.Windows.Controls.TextBlock] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+$leafValueBox = $leafTitle.Children | Where-Object {
+    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
 }
-if ($null -eq $leafValueLabel -or $leafValueLabel.Text -ne '-') {
-    throw 'An unevaluated return-value block must show a dash.'
+$leafValueLabel = $leafValueBox.Child
+if ($null -eq $leafValueLabel -or $leafValueLabel.Text -ne '' -or $leafValueBox.Width -ne 78) {
+    throw 'An unevaluated return-value block must show an empty value box.'
 }
 $effectiveValueField = $conditionBlockType.GetField('EffectiveValue', $flags)
 $refreshReturnValues = $pluginType.GetMethod('RefreshConditionReturnValueLabels', $flags)
@@ -506,7 +518,7 @@ if ($leafValueLabel.Text -ne 'Enabled') {
 $effectiveValueField.SetValue($group, $null)
 $effectiveValueField.SetValue($leaf, $null)
 $refreshReturnValues.Invoke($plugin, @())
-if ($groupValueLabel.Text -ne '-' -or $leafValueLabel.Text -ne '-') {
+if ($groupValueLabel.Text -ne '' -or $leafValueLabel.Text -ne '') {
     throw 'Stale return-value labels must clear when no effective value exists.'
 }
 $leafTitleSpace = $leafTitle.Children | Where-Object {

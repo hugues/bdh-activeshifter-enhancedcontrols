@@ -146,7 +146,7 @@ If the build fails:
 Each parameter needs at least one condition before dynamic mode can be enabled.
 Dynamic conditions continue to be evaluated while the shifter is disconnected.
 Only one warning is logged per disconnection; it can be logged again after reconnecting.
-Each block header shows its effective return value when executed; `-` means no value was returned.
+Each block header shows its effective return value when executed; an empty field means no value was returned.
 A blank return formula returns `0` for numeric parameters and `false` for Haptics.
 Blocks without a saved expansion state start collapsed. Adding a block expands it and its ancestors.
 Ctrl-click an expand button to apply its new state to all descendant blocks.

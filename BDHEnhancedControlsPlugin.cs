@@ -1994,17 +1994,26 @@ namespace User.BDHEnhancedControls
             var returnValueLabel = new TextBlock
             {
                 Text = FormatConditionReturnValue(block.EffectiveValue),
-                Width = 54,
-                Margin = new Thickness(4, 0, 4, 0),
                 FontSize = 12,
                 TextAlignment = TextAlignment.Right,
                 TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var returnValueBox = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(25, 25, 25)),
+                CornerRadius = new CornerRadius(3),
+                Width = 78,
+                Height = 24,
+                Padding = new Thickness(5, 2, 5, 2),
+                Margin = new Thickness(4, 0, 4, 0),
                 VerticalAlignment = VerticalAlignment.Center,
-                ToolTip = SLoc.GetValue("BDHEnhancedControls_EffectiveReturnValue", "Effective return value")
+                ToolTip = SLoc.GetValue("BDHEnhancedControls_EffectiveReturnValue", "Effective return value"),
+                Child = returnValueLabel
             };
             _conditionReturnValueLabels[block] = returnValueLabel;
-            Grid.SetColumn(returnValueLabel, 3);
-            title.Children.Add(returnValueLabel);
+            Grid.SetColumn(returnValueBox, 3);
+            title.Children.Add(returnValueBox);
 
             Border childrenZone = null;
             Grid formulaArea = null;
@@ -2245,7 +2254,7 @@ namespace User.BDHEnhancedControls
                     ? SLoc.GetValue("BDHEnhancedControls_Enabled", "Enabled")
                     : SLoc.GetValue("BDHEnhancedControls_Disabled", "Disabled");
             }
-            return value == null ? "-" : Convert.ToString(value, CultureInfo.CurrentCulture);
+            return value == null ? string.Empty : Convert.ToString(value, CultureInfo.CurrentCulture);
         }
 
         private void ToggleConditionBlockExpanded(ConditionBlock block, ModifierKeys modifiers)
