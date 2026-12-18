@@ -217,6 +217,35 @@ internal static class Program
         engine.SetValue(plugin, Activator.CreateInstance(engine.FieldType));
 
         var evaluateNumeric = typeof(BDHEnhancedControlsPlugin).GetMethod("EvaluateConditionalNumeric", flags);
+        var emptyFormulaPlugin = new BDHEnhancedControlsPlugin();
+        var emptyFormulaSetting = new ConditionalValue { DefaultValue = 123, DefaultBoolean = true, AutoUpdateEnabled = true };
+        var emptyFormulaLeaf = new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, ReturnMode = ReturnValueMode.Formula };
+        Require(emptyFormulaLeaf.ReturnFormula.Expression == "", "A new return formula was not empty.");
+        emptyFormulaSetting.Blocks.Add(emptyFormulaLeaf);
+        emptyFormulaSetting.Blocks.Add(new ConditionBlock
+        {
+            Kind = ConditionBlockKind.ReturnValue,
+            FixedValue = 888,
+            FixedBoolean = true
+        });
+        var evaluateBoolean = typeof(BDHEnhancedControlsPlugin).GetMethod("EvaluateConditionalBoolean", flags);
+        var emptyEffectiveValue = typeof(ConditionBlock).GetField("EffectiveValue", flags);
+        foreach (var expression in new[]
+        {
+            new ExpressionValue("", Interpreter.NCalc),
+            new ExpressionValue("  ", Interpreter.NCalc),
+            new ExpressionValue("", Interpreter.Javascript),
+            null
+        })
+        {
+            emptyFormulaLeaf.ReturnFormula = expression;
+            Require((int)evaluateNumeric.Invoke(emptyFormulaPlugin, new object[] { "Spring Strength", emptyFormulaSetting }) == 0 &&
+                (int)emptyEffectiveValue.GetValue(emptyFormulaLeaf) == 0,
+                "A blank return formula must return zero, even without an initialized formula engine.");
+            Require(!(bool)evaluateBoolean.Invoke(emptyFormulaPlugin, new object[] { "Haptics", emptyFormulaSetting }) &&
+                !(bool)emptyEffectiveValue.GetValue(emptyFormulaLeaf),
+                "A blank boolean return formula must return false, even without an initialized formula engine.");
+        }
         var nestedValue = new ConditionalValue { DefaultValue = 123, AutoUpdateEnabled = true };
         var outerGroup = new ConditionBlock
         {
@@ -289,7 +318,6 @@ internal static class Program
         Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue }) == 123,
             "A non-matching group did not use the setting fallback.");
 
-        var evaluateBoolean = typeof(BDHEnhancedControlsPlugin).GetMethod("EvaluateConditionalBoolean", flags);
         var booleanSetting = new ConditionalValue { DefaultBoolean = false, AutoUpdateEnabled = true };
         var booleanGroup = new ConditionBlock
         {

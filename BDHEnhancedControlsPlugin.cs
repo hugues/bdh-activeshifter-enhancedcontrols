@@ -1592,7 +1592,7 @@ namespace User.BDHEnhancedControls
         private static ExpressionValue CloneExpression(ExpressionValue expression)
         {
             return expression == null
-                ? new ExpressionValue("true", Interpreter.NCalc)
+                ? new ExpressionValue("", Interpreter.NCalc)
                 : new ExpressionValue(expression.Expression, expression.Interpreter);
         }
 
@@ -2999,6 +2999,14 @@ namespace User.BDHEnhancedControls
                     return true;
                 }
 
+                if (block.ReturnFormula == null || block.ReturnFormula.ExpressionIsNullOrWhiteSpace)
+                {
+                    value = expectsBoolean ? (object)false : 0;
+                    block.EffectiveValue = value;
+                    setting.ActiveBlock = block;
+                    return true;
+                }
+
                 object result = EvaluateFormula(name, block.ReturnFormula);
                 if (expectsBoolean)
                 {
@@ -3921,7 +3929,7 @@ namespace User.BDHEnhancedControls
                     Kind = ConditionBlockKind.ReturnValue,
                     Name = "Return value",
                     ReturnMode = ReturnValueMode.Formula,
-                    ReturnFormula = legacy.ValueFormula ?? new ExpressionValue("true", Interpreter.NCalc)
+                    ReturnFormula = legacy.ValueFormula ?? new ExpressionValue("", Interpreter.NCalc)
                 });
                 Blocks.Add(group);
             }
@@ -3952,7 +3960,7 @@ namespace User.BDHEnhancedControls
         public ReturnValueMode ReturnMode { get; set; } = ReturnValueMode.Fixed;
         public int FixedValue { get; set; }
         public bool FixedBoolean { get; set; }
-        public ExpressionValue ReturnFormula { get; set; } = new ExpressionValue("true", Interpreter.NCalc);
+        public ExpressionValue ReturnFormula { get; set; } = new ExpressionValue("", Interpreter.NCalc);
         public List<ConditionBlock> Children { get; set; } = new List<ConditionBlock>();
         internal object EffectiveValue;
         internal bool ErrorReported;

@@ -457,8 +457,9 @@ if ($group.Children.Count -ne 1 -or $group.Children[0].Kind -ne [Enum]::Parse($b
     throw 'Adding a return value to the selected group did not create a leaf.'
 }
 $leaf = $group.Children[0]
-if ($leaf.Children.Count -ne 0 -or $leaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed')) {
-    throw 'Return-value blocks must be fixed by default and cannot contain children.'
+if ($leaf.Children.Count -ne 0 -or $leaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed') -or
+    $leaf.ReturnFormula.Expression -ne '') {
+    throw 'Return-value blocks must start in fixed mode, have an empty formula and contain no children.'
 }
 
 $leafCard = $groupChildren.Children | Where-Object { $_ -is [System.Windows.Controls.Border] } | Select-Object -First 1
