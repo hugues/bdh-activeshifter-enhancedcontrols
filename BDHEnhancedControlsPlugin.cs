@@ -1946,7 +1946,7 @@ namespace User.BDHEnhancedControls
 
             Border childrenZone = null;
             Grid formulaArea = null;
-            if (block.Kind == ConditionBlockKind.Conditional)
+            Grid leafRow = null;
             {
                 var expandIcon = new SHMaterialIconContentControl
                 {
@@ -1968,9 +1968,13 @@ namespace User.BDHEnhancedControls
                 {
                     block.IsExpanded = !block.IsExpanded;
                     expandIcon.Kind = block.IsExpanded ? PackIconMaterialKind.ChevronDown : PackIconMaterialKind.ChevronRight;
-                    if (formulaArea != null)
+                    if (block.Kind == ConditionBlockKind.Conditional && formulaArea != null)
                     {
                         formulaArea.Visibility = block.IsExpanded ? Visibility.Visible : Visibility.Collapsed;
+                    }
+                    if (leafRow != null)
+                    {
+                        leafRow.Visibility = block.IsExpanded ? Visibility.Visible : Visibility.Collapsed;
                     }
                     if (childrenZone != null)
                     {
@@ -2038,7 +2042,11 @@ namespace User.BDHEnhancedControls
                 valueType.Items.Add(SLoc.GetValue("BDHEnhancedControls_FixedValue", "Fixed value"));
                 valueType.Items.Add(SLoc.GetValue("BDHEnhancedControls_ValueFormula", "Formula"));
                 valueType.SelectedIndex = (int)block.ReturnMode;
-                var leafRow = new Grid { Margin = new Thickness(28, 2, 8, 2) };
+                leafRow = new Grid
+                {
+                    Margin = new Thickness(28, 2, 8, 2),
+                    Visibility = block.IsExpanded ? Visibility.Visible : Visibility.Collapsed
+                };
                 leafRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 0 });
                 leafRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 

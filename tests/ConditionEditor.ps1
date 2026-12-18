@@ -323,6 +323,24 @@ if (-not $collapsedBlock.IsExpanded -or $collapsedZone.Visibility -ne [System.Wi
     $collapsedRoot.Children[1].Visibility -ne [System.Windows.Visibility]::Visible) {
     throw 'A restored collapsed group must expand when its chevron is clicked.'
 }
+$collapsedLeaf = [Activator]::CreateInstance($conditionBlockType)
+$collapsedLeaf.Kind = [Enum]::Parse($blockKind, 'ReturnValue')
+$collapsedLeaf.IsExpanded = $false
+$collapsedSiblings.Add($collapsedLeaf)
+$pluginType.GetMethod('AddConditionBlockEditor', $flags).Invoke($plugin, [object[]]@(
+    $collapsedPanel.PSObject.BaseObject, 'Grinding Strength', $setting, $collapsedSiblings, $collapsedLeaf, $false))
+$collapsedLeafRoot = $collapsedPanel.Children[1].Child
+$collapsedLeafButton = $collapsedLeafRoot.Children[0].Children | Where-Object {
+    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+}
+if ($collapsedLeafRoot.Children[1].Visibility -ne [System.Windows.Visibility]::Collapsed -or
+    $collapsedLeafButton.Content.Kind.ToString() -ne 'ChevronRight') {
+    throw 'A previously collapsed return-value block must restore its collapsed state.'
+}
+Click-Button $collapsedLeafButton
+if (-not $collapsedLeaf.IsExpanded -or $collapsedLeafRoot.Children[1].Visibility -ne [System.Windows.Visibility]::Visible) {
+    throw 'A restored collapsed return-value block must open when clicked.'
+}
 
 $selectBlock = $pluginType.GetMethod('SelectConditionBlock', [Reflection.BindingFlags]'Instance,NonPublic')
 $getAccent = $pluginType.GetMethod('GetSimHubAccentBrush', [Reflection.BindingFlags]'Static,NonPublic')
@@ -433,8 +451,30 @@ if (-not [object]::ReferenceEquals($pluginType.GetField('_selectedBlock', $flags
 }
 $selectBlock.Invoke($plugin, [object[]]@($setting, $setting.Blocks, $list.PSObject.BaseObject, $group, $groupCard.PSObject.BaseObject))
 $leafRoot = $leafCard.Child
+$leafTitle = $leafRoot.Children[0]
 $leafEditor = $leafRoot.Children[1]
 $leafType = $leafEditor.Children | Where-Object { $_ -is [System.Windows.Controls.ComboBox] }
+$leafExpandButton = $leafTitle.Children | Where-Object {
+    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+}
+$leafTitleSpace = $leafTitle.Children | Where-Object {
+    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 1
+}
+Click-Button $leafExpandButton
+if ($leaf.IsExpanded -or $leafEditor.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+    $leafExpandButton.Content.Kind.ToString() -ne 'ChevronRight') {
+    throw 'A return-value block must collapse its editor when its chevron is clicked.'
+}
+$leafSpaceDoubleClick = New-Object System.Windows.Input.MouseButtonEventArgs(
+    [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
+[System.Windows.Input.MouseButtonEventArgs].GetProperty('ClickCount').GetSetMethod($true).Invoke(
+    $leafSpaceDoubleClick, [object[]]@(2)) | Out-Null
+$leafSpaceDoubleClick.RoutedEvent = [System.Windows.UIElement]::MouseLeftButtonDownEvent
+$leafTitleSpace.RaiseEvent($leafSpaceDoubleClick)
+if (-not $leaf.IsExpanded -or $leafEditor.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $leaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed')) {
+    throw 'Double-clicking the empty title space must reopen a fixed return without changing its mode.'
+}
 if ([System.Windows.Controls.Grid]::GetColumn($leafType) -ne 1) {
     throw 'The Fixed/Formula selector must be aligned at the right of the return editor.'
 }
@@ -459,6 +499,19 @@ $secondFormula.Expression = [Activator]::CreateInstance($expressionType,
     [object[]]@('[Gear] * 100', [Enum]::Parse($interpreterType, 'NCalc')))
 if ($secondLeaf.ReturnFormula.Expression -ne '[Gear] * 100') {
     throw 'Editing a return-value formula did not update the model.'
+}
+$secondLeafButton = $secondLeafCard.Child.Children[0].Children | Where-Object {
+    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+}
+Click-Button $secondLeafButton
+if ($secondLeafEditor.Visibility -ne [System.Windows.Visibility]::Collapsed) {
+    throw 'A formula return-value editor must be hidden when collapsed.'
+}
+Click-Button $secondLeafButton
+if ($secondLeafEditor.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $secondLeaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Formula') -or
+    $secondFormula.Visibility -ne [System.Windows.Visibility]::Visible) {
+    throw 'Reopening a formula return-value block must preserve its formula mode.'
 }
 $leafTitle = $leafRoot.Children[0]
 $leafToggle = $leafTitle.Children | Where-Object { $_.GetType().Name -eq 'SHToggleCheckbox' }
