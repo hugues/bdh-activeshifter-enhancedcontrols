@@ -18,6 +18,8 @@
   <data name="BDHEnhancedControls_FilterMaxOutput" xml:space="preserve"><value>Max output</value></data>
   <data name="BDHEnhancedControls_FilterUseFormula" xml:space="preserve"><value>Use NCalc formula</value></data>
   <data name="BDHEnhancedControls_FilterUseNumber" xml:space="preserve"><value>Use numeric value</value></data>
+  <data name="BDHEnhancedControls_UseFormula" xml:space="preserve"><value>Use formula</value></data>
+  <data name="BDHEnhancedControls_UseFixedValue" xml:space="preserve"><value>Use fixed value</value></data>
   <data name="BDHEnhancedControls_DownloadUpdate" xml:space="preserve"><value>Download update installer</value></data>
   <data name="BDHEnhancedControls_CheckUpdates" xml:space="preserve"><value>Check for updates</value></data>
   <data name="BDHEnhancedControls_InstallerUnavailable" xml:space="preserve"><value>Installer unavailable for this release</value></data>

@@ -150,6 +150,7 @@ Each block header shows its effective return value when executed; an empty field
 A blank return formula returns `0` for numeric parameters and `false` for Haptics.
 Numeric return values and intermediate filter outputs may be decimal or outside `0-1000`; only the final
 value sent to a numeric parameter is rounded and clamped to `0-1000`.
+Use the fx/123 button to switch return values and filter bounds between fixed values and formulas.
 Filter blocks apply a SimHub response curve to the first value returned by their children. Their minimum and
 maximum input and output bounds correspond to `0` and `1` on the curve; each bound can be a number or an
 NCalc formula. The defaults are `0-1000` for numeric parameters and `0-1` for Haptics. Input values outside

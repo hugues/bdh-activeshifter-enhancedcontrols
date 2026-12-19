@@ -253,6 +253,15 @@ internal static class Program
         var legacyFixedLeaf = JsonConvert.DeserializeObject<ConditionBlock>("{\"Kind\":1,\"FixedValue\":1500}");
         Require(legacyFixedLeaf.FixedValue == 1500,
             "A fixed value from an existing profile was not restored.");
+        unboundedLeaf.ReturnMode = ReturnValueMode.Fixed;
+        unboundedSetting.Blocks.Add(new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 444 });
+        foreach (double invalidValue in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity })
+        {
+            unboundedLeaf.FixedValue = invalidValue;
+            Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", unboundedSetting }) == 444 &&
+                unboundedEffective.GetValue(unboundedLeaf) == null,
+                "A non-finite fixed return must allow the next block to provide a value.");
+        }
         var innerUnboundedFilter = new ConditionBlock
         {
             Kind = ConditionBlockKind.Filter,

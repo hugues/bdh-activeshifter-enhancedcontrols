@@ -2238,17 +2238,13 @@ namespace User.BDHEnhancedControls
             }
             else
             {
-                var valueType = new ComboBox { MinWidth = 100, Height = 26, Margin = new Thickness(8, 0, 0, 0) };
-                valueType.Items.Add(SLoc.GetValue("BDHEnhancedControls_FixedValue", "Fixed value"));
-                valueType.Items.Add(SLoc.GetValue("BDHEnhancedControls_ValueFormula", "Formula"));
-                valueType.SelectedIndex = (int)block.ReturnMode;
                 leafRow = new Grid
                 {
                     Margin = new Thickness(28, 2, 8, 2),
                     Visibility = block.IsExpanded ? Visibility.Visible : Visibility.Collapsed
                 };
                 leafRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 0 });
-                leafRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                leafRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
 
                 UIElement fixedEditor;
                 if (isBoolean)
@@ -2258,54 +2254,69 @@ namespace User.BDHEnhancedControls
                         IsChecked = block.FixedBoolean,
                         VerticalAlignment = VerticalAlignment.Center
                     };
-                    check.Checked += (sender, args) => block.FixedBoolean = true;
-                    check.Unchecked += (sender, args) => block.FixedBoolean = false;
+                    check.Checked += (sender, args) => { lock (_hapticsLock) { block.FixedBoolean = true; } };
+                    check.Unchecked += (sender, args) => { lock (_hapticsLock) { block.FixedBoolean = false; } };
                     fixedEditor = check;
                 }
                 else
                 {
                     var numeric = new NumericUpDown
                     {
-                        Value = block.FixedValue,
+                        Value = double.IsNaN(block.FixedValue) || double.IsInfinity(block.FixedValue) ? 0 : block.FixedValue,
                         Minimum = double.MinValue,
                         Maximum = double.MaxValue,
                         Interval = 1,
                         StringFormat = "G",
-                        MinWidth = 100,
-                        Height = 26
+                        MinWidth = 0,
+                        Height = 28
                     };
                     numeric.ValueChanged += (sender, args) =>
                     {
                         if (args.NewValue.HasValue)
                         {
-                            block.FixedValue = args.NewValue.Value;
+                            lock (_hapticsLock)
+                            {
+                                block.FixedValue = args.NewValue.Value;
+                            }
                         }
                     };
                     fixedEditor = numeric;
                 }
                 Grid.SetColumn(fixedEditor, 0);
                 leafRow.Children.Add(fixedEditor);
+                formulaArea.Margin = new Thickness(0);
                 Grid.SetColumn(formulaArea, 0);
                 leafRow.Children.Add(formulaArea);
-                Grid.SetColumn(valueType, 1);
-                leafRow.Children.Add(valueType);
+                var modeButton = CreateValueModeButton();
+                Grid.SetColumn(modeButton, 1);
+                leafRow.Children.Add(modeButton);
 
                 Action updateMode = () =>
                 {
                     bool fixedMode = block.ReturnMode == ReturnValueMode.Fixed;
                     fixedEditor.Visibility = fixedMode ? Visibility.Visible : Visibility.Collapsed;
                     formulaArea.Visibility = fixedMode ? Visibility.Collapsed : Visibility.Visible;
+                    UpdateValueModeButton(modeButton, fixedMode,
+                        SLoc.GetValue("BDHEnhancedControls_ReturnValue", "Return value"),
+                        SLoc.GetValue("BDHEnhancedControls_UseFormula", "Use formula"), isBoolean);
                 };
-                valueType.SelectionChanged += (sender, args) =>
+                modeButton.Click += (sender, args) =>
                 {
-                    if (valueType.SelectedIndex >= 0)
+                    lock (_hapticsLock)
                     {
-                        block.ReturnMode = (ReturnValueMode)valueType.SelectedIndex;
-                        updateMode();
+                        block.ReturnMode = block.ReturnMode == ReturnValueMode.Fixed
+                            ? ReturnValueMode.Formula : ReturnValueMode.Fixed;
                     }
+                    updateMode();
                 };
                 DependencyPropertyDescriptor.FromProperty(FormulaPickerBase.ExpressionProperty, typeof(FormulaPicker))
-                    .AddValueChanged(formula, (sender, args) => block.ReturnFormula = formula.Expression);
+                    .AddValueChanged(formula, (sender, args) =>
+                    {
+                        lock (_hapticsLock)
+                        {
+                            block.ReturnFormula = formula.Expression;
+                        }
+                    });
                 updateMode();
                 root.Children.Add(leafRow);
             }
@@ -2440,15 +2451,7 @@ namespace User.BDHEnhancedControls
             };
             System.Windows.Automation.AutomationProperties.SetName(formula, label + " - NCalc");
             row.Children.Add(formula);
-            var modeIcon = new SHMaterialIconContentControl { IconSize = 14 };
-            var modeButton = new SHButtonChromeless
-            {
-                Content = modeIcon,
-                Width = 24,
-                Height = 28,
-                Padding = new Thickness(0),
-                VerticalAlignment = VerticalAlignment.Center
-            };
+            var modeButton = CreateValueModeButton();
             Grid.SetColumn(modeButton, 1);
             row.Children.Add(modeButton);
 
@@ -2495,12 +2498,8 @@ namespace User.BDHEnhancedControls
                 bool fixedMode = bound.Mode == ReturnValueMode.Fixed;
                 numeric.Visibility = fixedMode ? Visibility.Visible : Visibility.Collapsed;
                 formula.Visibility = fixedMode ? Visibility.Collapsed : Visibility.Visible;
-                modeIcon.Kind = fixedMode ? PackIconMaterialKind.FunctionVariant : PackIconMaterialKind.Numeric;
-                string action = fixedMode
-                    ? SLoc.GetValue("BDHEnhancedControls_FilterUseFormula", "Use NCalc formula")
-                    : SLoc.GetValue("BDHEnhancedControls_FilterUseNumber", "Use numeric value");
-                modeButton.ToolTip = action;
-                System.Windows.Automation.AutomationProperties.SetName(modeButton, label + " - " + action);
+                UpdateValueModeButton(modeButton, fixedMode, label,
+                    SLoc.GetValue("BDHEnhancedControls_FilterUseFormula", "Use NCalc formula"));
             };
             modeButton.Click += (sender, args) =>
             {
@@ -2525,6 +2524,30 @@ namespace User.BDHEnhancedControls
             updateMode();
             container.Children.Add(row);
             return container;
+        }
+
+        private static SHButtonChromeless CreateValueModeButton()
+        {
+            return new SHButtonChromeless
+            {
+                Content = new SHMaterialIconContentControl { IconSize = 14 },
+                Width = 24,
+                Height = 28,
+                Padding = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+        }
+
+        private static void UpdateValueModeButton(SHButtonChromeless button, bool fixedMode,
+            string label, string formulaAction, bool booleanValue = false)
+        {
+            ((SHMaterialIconContentControl)button.Content).Kind =
+                fixedMode ? PackIconMaterialKind.FunctionVariant : PackIconMaterialKind.Numeric;
+            string action = fixedMode ? formulaAction : booleanValue
+                ? SLoc.GetValue("BDHEnhancedControls_UseFixedValue", "Use fixed value")
+                : SLoc.GetValue("BDHEnhancedControls_FilterUseNumber", "Use numeric value");
+            button.ToolTip = action;
+            System.Windows.Automation.AutomationProperties.SetName(button, label + " - " + action);
         }
 
         private static bool CanContainConditionBlocks(ConditionBlock block)
