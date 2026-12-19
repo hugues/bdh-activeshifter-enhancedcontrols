@@ -1017,6 +1017,11 @@ $nativeCancel.Invoke($cancelEditor, [object[]]@($null, $saveArgs.PSObject.BaseOb
 if ([Math]::Abs($filterBlock.ResponseCurve.GetOutput([double]0.4) - 0.2) -gt 0.0001) {
     throw 'Cancelling the native curve editor must leave the evaluated filter unchanged.'
 }
+$curvePreview.Filter.ControlPointsEx[2].Y = 5
+if ([Math]::Abs($filterBlock.ResponseCurve.GetOutput([double]0.4) - 0.05) -gt 0.0001) {
+    throw 'A non-monotonic response curve must remain usable in the native editor.'
+}
+$curvePreview.Filter.ControlPointsEx[2].Y = 20
 $selectBlock.Invoke($filterPlugin, [object[]]@($filterSetting, $filterSetting.Blocks, $filterList,
     $filterBlock, $filterCard))
 Click-Button $filterToolbar.Children[0]

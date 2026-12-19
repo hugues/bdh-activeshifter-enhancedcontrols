@@ -241,6 +241,13 @@ internal static class Program
         Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", filterSetting }) == 250 &&
             (int)filterEffectiveValue.GetValue(filterChild) == 500 && (int)filterEffectiveValue.GetValue(filterBlock) == 250,
             "The response filter did not transform the child's numeric return value.");
+        var nonMonotonicCurve = new SplineFilter { CurveFitting = CurveFitting.Linear };
+        nonMonotonicCurve.SetControlPoints(new[] { new ControlPoint(0, 0), new ControlPoint(50, 80), new ControlPoint(100, 20) });
+        nonMonotonicCurve.LoadScaler();
+        filterBlock.ResponseCurve = nonMonotonicCurve;
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", filterSetting }) == 800,
+            "A non-monotonic response curve must still be usable by the filter.");
+        filterBlock.ResponseCurve = responseCurve;
         var evaluateBoolean = typeof(BDHEnhancedControlsPlugin).GetMethod("EvaluateConditionalBoolean", flags);
         filterBlock.BooleanThreshold = 0.75;
         Require((bool)evaluateBoolean.Invoke(plugin, new object[] { "Haptics", filterSetting }),
