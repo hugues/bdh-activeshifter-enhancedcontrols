@@ -157,6 +157,7 @@ the configured range are clamped to the curve endpoints; equal input bounds or i
 filter to be skipped. For Haptics, `false` and `true` enter as `0` and `1`; the scaled output is enabled
 when it is at or above the configurable threshold (50% by default). A filter without a returning child
 allows the next sibling to run. Profiles containing filter blocks require a plugin version that supports filters.
+Use the fx/123 button to switch return values between fixed values and formulas.
 Blocks without a saved expansion state start collapsed. Adding a block expands it and its ancestors.
 Ctrl-click an expand button to apply its new state to all descendant blocks.
 For numeric parameters, disabling dynamic mode initially applies the fallback.
