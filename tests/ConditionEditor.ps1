@@ -196,8 +196,8 @@ $groupValueBox = $groupTitle.Children | Where-Object {
 }
 $groupValueLabel = $groupValueBox.Child
 if ($null -eq $groupValueLabel -or $groupValueLabel.Text -ne '' -or $groupValueBox.Width -ne 78 -or
-    $groupValueBox.Background.Color.R -ge $groupCard.Background.Color.R) {
-    throw 'Each block must show an initially empty, darker value box immediately before its expand button.'
+    $groupValueBox.Background.Color.R -le $groupCard.Background.Color.R) {
+    throw 'Each block must show an initially empty, lighter value box immediately before its expand button.'
 }
 if (-not $group.IsExpanded -or $groupFormulaRow.Visibility -ne [System.Windows.Visibility]::Visible -or
     $groupZone.Visibility -ne [System.Windows.Visibility]::Visible -or
@@ -351,10 +351,19 @@ if (-not $collapsedBlock.IsExpanded -or $collapsedZone.Visibility -ne [System.Wi
 $collapsedLeaf = [Activator]::CreateInstance($conditionBlockType)
 $collapsedLeaf.Kind = [Enum]::Parse($blockKind, 'ReturnValue')
 $collapsedLeaf.IsExpanded = $false
+$conditionBlockType.GetField('EffectiveValue', $flags).SetValue($collapsedLeaf, [int]0)
 $collapsedSiblings.Add($collapsedLeaf)
 $pluginType.GetMethod('AddConditionBlockEditor', $flags).Invoke($plugin, [object[]]@(
     $collapsedPanel.PSObject.BaseObject, 'Grinding Strength', $setting, $collapsedSiblings, $collapsedLeaf, $false))
 $collapsedLeafRoot = $collapsedPanel.Children[1].Child
+$initialActiveBox = $collapsedLeafRoot.Children[0].Children | Where-Object {
+    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+}
+$initialAccent = $pluginType.GetMethod('GetSimHubAccentBrush', [Reflection.BindingFlags]'Static,NonPublic').Invoke($null, @())
+if ($initialActiveBox.Child.Text -ne '0' -or $initialActiveBox.Background.ToString() -ne $initialAccent.ToString() -or
+    $initialActiveBox.Background.Opacity -ne 0.5) {
+    throw 'A block already holding an effective value must start with an accented value box.'
+}
 $collapsedLeafButton = $collapsedLeafRoot.Children[0].Children | Where-Object {
     $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }
@@ -510,6 +519,17 @@ $refreshReturnValues.Invoke($plugin, @())
 if ($groupValueLabel.Text -ne '345' -or $leafValueLabel.Text -ne 'Disabled') {
     throw 'Effective numeric and boolean return values must be displayed in their block headers.'
 }
+if ($groupValueBox.Background.ToString() -ne $expectedAccent -or $groupValueBox.Background.Opacity -ne 0.5 -or
+    $leafValueBox.Background.ToString() -ne $expectedAccent -or $leafValueBox.Background.Opacity -ne 0.5 -or
+    $resolvedAccent.Opacity -ne $expectedAccentOpacity) {
+    throw 'Active return values, including false, must use the accent at 50% without changing the shared brush.'
+}
+$effectiveValueField.SetValue($group, [int]0)
+$refreshReturnValues.Invoke($plugin, @())
+if ($groupValueLabel.Text -ne '0' -or $groupValueBox.Background.ToString() -ne $expectedAccent -or
+    $groupValueBox.Background.Opacity -ne 0.5) {
+    throw 'A zero return value must remain visibly active.'
+}
 $effectiveValueField.SetValue($leaf, $true)
 $refreshReturnValues.Invoke($plugin, @())
 if ($leafValueLabel.Text -ne 'Enabled') {
@@ -520,6 +540,10 @@ $effectiveValueField.SetValue($leaf, $null)
 $refreshReturnValues.Invoke($plugin, @())
 if ($groupValueLabel.Text -ne '' -or $leafValueLabel.Text -ne '') {
     throw 'Stale return-value labels must clear when no effective value exists.'
+}
+if ($groupValueBox.Background.Color.R -le 46 -or $leafValueBox.Background.Color.R -le 46 -or
+    $groupValueBox.Background.Opacity -ne 1 -or $leafValueBox.Background.Opacity -ne 1) {
+    throw 'Cleared return values must restore the lighter inactive background.'
 }
 $leafTitleSpace = $leafTitle.Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 1

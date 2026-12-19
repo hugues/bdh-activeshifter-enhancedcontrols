@@ -52,6 +52,8 @@ namespace User.BDHEnhancedControls
         private const string OfficialBdhPluginName = "BDH H-Pattern Active Shifter";
         private static readonly Brush ActiveConditionBackground =
             new SolidColorBrush(Color.FromArgb(55, 30, 144, 255));
+        private static readonly Brush InactiveConditionReturnBackground =
+            new SolidColorBrush(Color.FromRgb(72, 72, 72));
 
         private readonly object _hapticsLock = new object();
         private readonly object _deviceSendLock = new object();
@@ -105,6 +107,7 @@ namespace User.BDHEnhancedControls
         static BDHEnhancedControlsPlugin()
         {
             ActiveConditionBackground.Freeze();
+            InactiveConditionReturnBackground.Freeze();
         }
 
         public PluginManager PluginManager { get; set; }
@@ -2001,7 +2004,7 @@ namespace User.BDHEnhancedControls
             };
             var returnValueBox = new Border
             {
-                Background = new SolidColorBrush(Color.FromRgb(25, 25, 25)),
+                Background = InactiveConditionReturnBackground,
                 CornerRadius = new CornerRadius(3),
                 Width = 78,
                 Height = 24,
@@ -2012,6 +2015,7 @@ namespace User.BDHEnhancedControls
                 Child = returnValueLabel
             };
             _conditionReturnValueLabels[block] = returnValueLabel;
+            UpdateConditionReturnValue(block, returnValueLabel);
             Grid.SetColumn(returnValueBox, 3);
             title.Children.Add(returnValueBox);
 
@@ -2298,11 +2302,30 @@ namespace User.BDHEnhancedControls
         {
             foreach (var entry in _conditionReturnValueLabels)
             {
-                string text = FormatConditionReturnValue(entry.Key.EffectiveValue);
-                if (entry.Value.Text != text)
-                {
-                    entry.Value.Text = text;
-                }
+                UpdateConditionReturnValue(entry.Key, entry.Value);
+            }
+        }
+
+        private static void UpdateConditionReturnValue(ConditionBlock block, TextBlock label)
+        {
+            string text = FormatConditionReturnValue(block.EffectiveValue);
+            if (label.Text != text)
+            {
+                label.Text = text;
+            }
+            if (!(label.Parent is Border box))
+            {
+                return;
+            }
+            if (block.EffectiveValue == null)
+            {
+                box.Background = InactiveConditionReturnBackground;
+            }
+            else if (ReferenceEquals(box.Background, InactiveConditionReturnBackground))
+            {
+                Brush accent = GetSimHubAccentBrush().CloneCurrentValue();
+                accent.Opacity = 0.5;
+                box.Background = accent;
             }
         }
 
