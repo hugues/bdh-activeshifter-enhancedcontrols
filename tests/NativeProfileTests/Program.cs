@@ -229,6 +229,100 @@ internal static class Program
         engine.SetValue(plugin, Activator.CreateInstance(engine.FieldType));
 
         var evaluateNumeric = typeof(BDHEnhancedControlsPlugin).GetMethod("EvaluateConditionalNumeric", flags);
+        var rangedFilter = new ConditionBlock
+        {
+            Kind = ConditionBlockKind.Filter,
+            ResponseCurve = new SplineFilter(),
+            MinInput = new FilterBound { Value = 100 },
+            MaxInput = new FilterBound { Value = 900 },
+            MinOutput = new FilterBound { Value = 200 },
+            MaxOutput = new FilterBound { Value = 800 }
+        };
+        var rangedChild = new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 300 };
+        rangedFilter.Children.Add(rangedChild);
+        var rangedSetting = new ConditionalValue { AutoUpdateEnabled = true, DefaultValue = 123 };
+        rangedSetting.Blocks.Add(rangedFilter);
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", rangedSetting }) == 350,
+            "The filter did not map its input and output bounds around the response curve.");
+        foreach (var sample in new[] { new[] { 0, 200 }, new[] { 100, 200 }, new[] { 900, 800 }, new[] { 1000, 800 } })
+        {
+            rangedChild.FixedValue = sample[0];
+            Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", rangedSetting }) == sample[1],
+                "A filter input bound or endpoint was not applied correctly.");
+        }
+        rangedChild.FixedValue = 300;
+        rangedFilter.MinOutput.Value = 800;
+        rangedFilter.MaxOutput.Value = 200;
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", rangedSetting }) == 650,
+            "An inverted output range must map the curve endpoints in the configured order.");
+        rangedFilter.MinInput = new FilterBound { Mode = ReturnValueMode.Formula, Formula = new ExpressionValue("50 * 2", Interpreter.NCalc) };
+        rangedFilter.MaxInput = new FilterBound { Mode = ReturnValueMode.Formula, Formula = new ExpressionValue("600 + 300", Interpreter.NCalc) };
+        rangedFilter.MinOutput = new FilterBound { Mode = ReturnValueMode.Formula, Formula = new ExpressionValue("100 + 100", Interpreter.NCalc) };
+        rangedFilter.MaxOutput = new FilterBound { Mode = ReturnValueMode.Formula, Formula = new ExpressionValue("1600 / 2", Interpreter.NCalc) };
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", rangedSetting }) == 350,
+            "NCalc formulas did not configure the filter bounds.");
+        var rangedJson = JsonConvert.SerializeObject(rangedSetting);
+        var restoredRangedSetting = JsonConvert.DeserializeObject<ConditionalValue>(rangedJson);
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", restoredRangedSetting }) == 350 &&
+            restoredRangedSetting.Blocks[0].MaxOutput.Formula.Expression == "1600 / 2",
+            "Filter bounds did not survive profile serialization.");
+        var rangedProfile = new BdhNativeProfile
+        {
+            Values = JObject.FromObject(new System.Collections.Generic.Dictionary<string, ConditionalValue>
+            {
+                ["Spring Strength"] = rangedSetting
+            })
+        };
+        var rangedProfileValues = rangedProfile.ToParameterProfile();
+        var rangedProfilePlugin = new BDHEnhancedControlsPlugin();
+        typeof(BDHEnhancedControlsPlugin).GetField("_formulaEngine", flags).SetValue(rangedProfilePlugin,
+            Activator.CreateInstance(engine.FieldType));
+        typeof(BDHEnhancedControlsPlugin).GetMethod("ApplyProfile", flags).Invoke(rangedProfilePlugin,
+            new object[] { rangedProfileValues });
+        var rangedProfileState = (DynamicSettings)typeof(BDHEnhancedControlsPlugin)
+            .GetField("_dynamicSettings", flags).GetValue(rangedProfilePlugin);
+        var appliedRangedSetting = rangedProfileState.Values["Spring Strength"];
+        Require((int)evaluateNumeric.Invoke(rangedProfilePlugin, new object[] { "Spring Strength", appliedRangedSetting }) == 350 &&
+            !ReferenceEquals(appliedRangedSetting.Blocks[0].MinInput, rangedProfileValues.Values["Spring Strength"].Blocks[0].MinInput),
+            "Applying a native profile must preserve independent filter bounds and formulas.");
+        var cloneRanged = typeof(BDHEnhancedControlsPlugin).GetMethod("CloneConditionBlock", BindingFlags.Static | BindingFlags.NonPublic);
+        var rangedCopy = (ConditionBlock)cloneRanged.Invoke(null, new object[] { rangedFilter });
+        rangedCopy.MinInput.Formula.Expression = "200";
+        Require(rangedFilter.MinInput.Formula.Expression == "50 * 2",
+            "Duplicating a filter shared a bound formula with the original.");
+
+        var rangedBoolean = new ConditionBlock
+        {
+            Kind = ConditionBlockKind.Filter,
+            ResponseCurve = new SplineFilter(),
+            MinOutput = new FilterBound { Value = 0.2 },
+            MaxOutput = new FilterBound { Value = 0.8 },
+            BooleanThreshold = 0.75
+        };
+        var booleanChild = new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedBoolean = true };
+        rangedBoolean.Children.Add(booleanChild);
+        var booleanRangeSetting = new ConditionalValue { AutoUpdateEnabled = true };
+        booleanRangeSetting.Blocks.Add(rangedBoolean);
+        var evaluateBoolean = typeof(BDHEnhancedControlsPlugin).GetMethod("EvaluateConditionalBoolean", flags);
+        Require((bool)evaluateBoolean.Invoke(plugin, new object[] { "Haptics", booleanRangeSetting }),
+            "The boolean threshold was not applied to the scaled filter output.");
+        rangedBoolean.BooleanThreshold = 0.85;
+        Require(!(bool)evaluateBoolean.Invoke(plugin, new object[] { "Haptics", booleanRangeSetting }),
+            "A scaled boolean output below the threshold should be false.");
+
+        rangedSetting.Blocks.Add(new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 444 });
+        rangedFilter.MaxInput = new FilterBound { Value = 100 };
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", rangedSetting }) == 444,
+            "Equal filter input bounds must allow the next sibling to run.");
+        rangedFilter.MaxInput = new FilterBound { Mode = ReturnValueMode.Formula, Formula = new ExpressionValue("", Interpreter.NCalc) };
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", rangedSetting }) == 444,
+            "An empty bound formula must allow the next sibling to run.");
+        rangedFilter.MaxInput = new FilterBound { Mode = ReturnValueMode.Formula, Formula = new ExpressionValue("return 900;", Interpreter.Javascript) };
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", rangedSetting }) == 444,
+            "A JavaScript bound must not be evaluated as an NCalc bound.");
+        rangedFilter.MaxInput = new FilterBound { Value = double.NaN };
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", rangedSetting }) == 444,
+            "A non-finite filter bound must allow the next sibling to run.");
         var responseCurve = new SplineFilter { CurveFitting = CurveFitting.Linear };
         responseCurve.SetControlPoints(new[] { new ControlPoint(0, 0), new ControlPoint(50, 25), new ControlPoint(100, 80) });
         responseCurve.LoadScaler();
@@ -248,7 +342,6 @@ internal static class Program
         Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", filterSetting }) == 800,
             "A non-monotonic response curve must still be usable by the filter.");
         filterBlock.ResponseCurve = responseCurve;
-        var evaluateBoolean = typeof(BDHEnhancedControlsPlugin).GetMethod("EvaluateConditionalBoolean", flags);
         filterBlock.BooleanThreshold = 0.75;
         Require((bool)evaluateBoolean.Invoke(plugin, new object[] { "Haptics", filterSetting }),
             "A filtered boolean output above the threshold should be true.");

@@ -1639,6 +1639,10 @@ namespace User.BDHEnhancedControls
                 ReturnFormula = CloneExpression(source.ReturnFormula),
                 ResponseCurve = CloneResponseCurve(source.ResponseCurve),
                 BooleanThreshold = source.BooleanThreshold,
+                MinInput = CloneFilterBound(source.MinInput),
+                MaxInput = CloneFilterBound(source.MaxInput),
+                MinOutput = CloneFilterBound(source.MinOutput),
+                MaxOutput = CloneFilterBound(source.MaxOutput),
                 Children = (source.Children ?? new List<ConditionBlock>())
                     .Where(child => child != null).Select(CloneConditionBlock).ToList()
             };
@@ -3130,9 +3134,30 @@ namespace User.BDHEnhancedControls
                         continue;
                     }
 
-                    double input = expectsBoolean
+                    double defaultMaximum = expectsBoolean ? 1.0 : MaximumSetting;
+                    if (!TryEvaluateFilterBound(name, block.MinInput, 0, out double minInput) ||
+                        !TryEvaluateFilterBound(name, block.MaxInput, defaultMaximum, out double maxInput) ||
+                        !TryEvaluateFilterBound(name, block.MinOutput, 0, out double minOutput) ||
+                        !TryEvaluateFilterBound(name, block.MaxOutput, defaultMaximum, out double maxOutput) ||
+                        minInput == maxInput)
+                    {
+                        ClearConditionBlockEffectiveValues(block.Children);
+                        setting.ActiveBlock = null;
+                        ReportFormulaError(name, block, "filter bounds must be finite numbers with distinct input limits");
+                        continue;
+                    }
+                    double childNumber = expectsBoolean
                         ? ((bool)childValue ? 1.0 : 0.0)
-                        : Convert.ToDouble(childValue, CultureInfo.InvariantCulture) / MaximumSetting;
+                        : Convert.ToDouble(childValue, CultureInfo.InvariantCulture);
+                    double input = (childNumber - minInput) / (maxInput - minInput);
+                    if (double.IsNaN(input) || double.IsInfinity(input))
+                    {
+                        ClearConditionBlockEffectiveValues(block.Children);
+                        setting.ActiveBlock = null;
+                        ReportFormulaError(name, block, "filter input range produced a non-finite value");
+                        continue;
+                    }
+                    input = Math.Max(0, Math.Min(1, input));
                     if (block.ResponseCurve == null)
                     {
                         block.ResponseCurve = new SplineFilter();
@@ -3157,11 +3182,19 @@ namespace User.BDHEnhancedControls
                         continue;
                     }
                     filtered = Math.Max(0, Math.Min(1, filtered));
+                    double output = minOutput + filtered * (maxOutput - minOutput);
+                    if (double.IsNaN(output) || double.IsInfinity(output))
+                    {
+                        ClearConditionBlockEffectiveValues(block.Children);
+                        setting.ActiveBlock = null;
+                        ReportFormulaError(name, block, "filter output range produced a non-finite value");
+                        continue;
+                    }
                     double threshold = double.IsNaN(block.BooleanThreshold) ? 0.5 :
                         Math.Max(0, Math.Min(1, block.BooleanThreshold));
                     value = expectsBoolean
-                        ? (object)(filtered >= threshold)
-                        : Clamp((int)Math.Round(filtered * MaximumSetting, MidpointRounding.AwayFromZero));
+                        ? (object)(output >= threshold)
+                        : (int)Math.Round(Math.Max(MinimumSetting, Math.Min(MaximumSetting, output)), MidpointRounding.AwayFromZero);
                     block.EffectiveValue = value;
                     return true;
                 }
@@ -3228,6 +3261,33 @@ namespace User.BDHEnhancedControls
             }
 
             return false;
+        }
+
+        private bool TryEvaluateFilterBound(string name, FilterBound bound, double defaultValue, out double value)
+        {
+            value = defaultValue;
+            if (bound == null)
+            {
+                return true;
+            }
+            if (bound.Mode == ReturnValueMode.Fixed)
+            {
+                value = bound.Value;
+                return !double.IsNaN(value) && !double.IsInfinity(value);
+            }
+            if (bound.Mode != ReturnValueMode.Formula || bound.Formula == null ||
+                bound.Formula.ExpressionIsNullOrWhiteSpace || bound.Formula.Interpreter != Interpreter.NCalc)
+            {
+                return false;
+            }
+            try
+            {
+                return TryNumericValue(EvaluateFormula(name, bound.Formula), out value);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         private static void ClearConditionBlockEffectiveValues(IEnumerable<ConditionBlock> blocks)
@@ -3370,6 +3430,10 @@ namespace User.BDHEnhancedControls
                     ReturnFormula = block.ReturnFormula,
                     ResponseCurve = CloneResponseCurve(block.ResponseCurve),
                     BooleanThreshold = block.BooleanThreshold,
+                    MinInput = CloneFilterBound(block.MinInput),
+                    MaxInput = CloneFilterBound(block.MaxInput),
+                    MinOutput = CloneFilterBound(block.MinOutput),
+                    MaxOutput = CloneFilterBound(block.MaxOutput),
                     Children = CloneConditionBlocks(block.Children)
                 }).ToList();
         }
@@ -3378,6 +3442,16 @@ namespace User.BDHEnhancedControls
         {
             return curve == null ? null :
                 JsonConvert.DeserializeObject<SplineFilter>(JsonConvert.SerializeObject(curve));
+        }
+
+        private static FilterBound CloneFilterBound(FilterBound bound)
+        {
+            return bound == null ? null : new FilterBound
+            {
+                Mode = bound.Mode,
+                Value = bound.Value,
+                Formula = CloneExpression(bound.Formula)
+            };
         }
 
         private static string ProfilesDirectory =>
@@ -4162,9 +4236,24 @@ namespace User.BDHEnhancedControls
         [DefaultValue(0.5)]
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
         public double BooleanThreshold { get; set; } = 0.5;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public FilterBound MinInput { get; set; }
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public FilterBound MaxInput { get; set; }
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public FilterBound MinOutput { get; set; }
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public FilterBound MaxOutput { get; set; }
         public List<ConditionBlock> Children { get; set; } = new List<ConditionBlock>();
         internal object EffectiveValue;
         internal bool ErrorReported;
+    }
+
+    public sealed class FilterBound
+    {
+        public ReturnValueMode Mode { get; set; } = ReturnValueMode.Fixed;
+        public double Value { get; set; }
+        public ExpressionValue Formula { get; set; } = new ExpressionValue("", Interpreter.NCalc);
     }
 
     public sealed class ConditionBlockDragPayload
