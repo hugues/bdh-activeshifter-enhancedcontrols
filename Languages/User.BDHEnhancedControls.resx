@@ -12,6 +12,12 @@
   <data name="BDHEnhancedControls_AddFilter" xml:space="preserve"><value>Add filter</value></data>
   <data name="BDHEnhancedControls_FilterBlock" xml:space="preserve"><value>Filter</value></data>
   <data name="BDHEnhancedControls_FilterThreshold" xml:space="preserve"><value>Activation threshold (%)</value></data>
+  <data name="BDHEnhancedControls_FilterMinInput" xml:space="preserve"><value>Min input</value></data>
+  <data name="BDHEnhancedControls_FilterMaxInput" xml:space="preserve"><value>Max input</value></data>
+  <data name="BDHEnhancedControls_FilterMinOutput" xml:space="preserve"><value>Min output</value></data>
+  <data name="BDHEnhancedControls_FilterMaxOutput" xml:space="preserve"><value>Max output</value></data>
+  <data name="BDHEnhancedControls_FilterUseFormula" xml:space="preserve"><value>Use NCalc formula</value></data>
+  <data name="BDHEnhancedControls_FilterUseNumber" xml:space="preserve"><value>Use numeric value</value></data>
   <data name="BDHEnhancedControls_DownloadUpdate" xml:space="preserve"><value>Download update installer</value></data>
   <data name="BDHEnhancedControls_CheckUpdates" xml:space="preserve"><value>Check for updates</value></data>
   <data name="BDHEnhancedControls_InstallerUnavailable" xml:space="preserve"><value>Installer unavailable for this release</value></data>

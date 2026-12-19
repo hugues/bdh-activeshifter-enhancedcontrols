@@ -261,6 +261,10 @@ internal static class Program
         rangedFilter.MaxOutput = new FilterBound { Mode = ReturnValueMode.Formula, Formula = new ExpressionValue("1600 / 2", Interpreter.NCalc) };
         Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", rangedSetting }) == 350,
             "NCalc formulas did not configure the filter bounds.");
+        rangedFilter.MinOutput.Formula.Expression = "300";
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", rangedSetting }) == 425,
+            "A changed NCalc bound must be reevaluated for the next filter output.");
+        rangedFilter.MinOutput.Formula.Expression = "100 + 100";
         var rangedJson = JsonConvert.SerializeObject(rangedSetting);
         var restoredRangedSetting = JsonConvert.DeserializeObject<ConditionalValue>(rangedJson);
         Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", restoredRangedSetting }) == 350 &&
@@ -309,6 +313,16 @@ internal static class Program
         rangedBoolean.BooleanThreshold = 0.85;
         Require(!(bool)evaluateBoolean.Invoke(plugin, new object[] { "Haptics", booleanRangeSetting }),
             "A scaled boolean output below the threshold should be false.");
+        rangedBoolean.MinInput = new FilterBound { Value = 0 };
+        rangedBoolean.MaxInput = new FilterBound { Value = 2 };
+        rangedBoolean.MinOutput = new FilterBound { Value = 0 };
+        rangedBoolean.MaxOutput = new FilterBound { Value = 1 };
+        rangedBoolean.BooleanThreshold = 0.6;
+        Require(!(bool)evaluateBoolean.Invoke(plugin, new object[] { "Haptics", booleanRangeSetting }),
+            "A true boolean input must be normalized using its configured input bounds.");
+        rangedBoolean.BooleanThreshold = 0.5;
+        Require((bool)evaluateBoolean.Invoke(plugin, new object[] { "Haptics", booleanRangeSetting }),
+            "A true boolean input at the configured threshold should be enabled.");
 
         rangedSetting.Blocks.Add(new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 444 });
         rangedFilter.MaxInput = new FilterBound { Value = 100 };
@@ -323,6 +337,10 @@ internal static class Program
         rangedFilter.MaxInput = new FilterBound { Value = double.NaN };
         Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", rangedSetting }) == 444,
             "A non-finite filter bound must allow the next sibling to run.");
+        rangedFilter.MinInput = new FilterBound { Value = -double.MaxValue };
+        rangedFilter.MaxInput = new FilterBound { Value = double.MaxValue };
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", rangedSetting }) == 444,
+            "An input range whose span overflows must allow the next sibling to run.");
         var responseCurve = new SplineFilter { CurveFitting = CurveFitting.Linear };
         responseCurve.SetControlPoints(new[] { new ControlPoint(0, 0), new ControlPoint(50, 25), new ControlPoint(100, 80) });
         responseCurve.LoadScaler();

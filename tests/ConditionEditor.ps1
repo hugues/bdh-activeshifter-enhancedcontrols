@@ -984,14 +984,125 @@ $filterRoot = $filterCard.Child
 $filterArea = $filterRoot.Children[1]
 $filterContent = $filterArea.Children[0]
 $curvePreview = $filterContent.Children[0]
+$boundsRow = $filterContent.Children[1]
 $filterChildren = $filterRoot.Children[2].Child
 $hasConditions = $pluginType.GetMethod('HasConditions', [Reflection.BindingFlags]'Static,NonPublic')
 if (-not $filterBlock.IsExpanded -or $curvePreview.GetType().FullName -ne
     'SimHub.Plugins.GenericResponseFilters.SplineResponseCurve' -or
     $null -eq $filterBlock.ResponseCurve -or
     [object]::ReferenceEquals($curvePreview.Filter, $filterBlock.ResponseCurve) -or
-    $filterContent.Children.Count -ne 1 -or $hasConditions.Invoke($null, [object[]]@($filterSetting))) {
+    $filterContent.Children.Count -ne 2 -or $hasConditions.Invoke($null, [object[]]@($filterSetting))) {
     throw 'A numeric filter must use an independent native spline editor without a boolean threshold.'
+}
+$boundNames = @('MinInput', 'MaxInput', 'MinOutput', 'MaxOutput')
+$boundDefaults = @(0, 1000, 0, 1000)
+if ($boundsRow.ColumnDefinitions.Count -ne 4 -or $boundsRow.Children.Count -ne 4) {
+    throw 'The filter must show four bounds on one row beneath its curve.'
+}
+for ($index = 0; $index -lt $boundNames.Count; $index++) {
+    $cell = $boundsRow.Children[$index]
+    $row = $cell.Children[1]
+    $numericBound = $row.Children | Where-Object { $_.GetType().Name -eq 'NumericUpDown' }
+    $formulaBound = $row.Children | Where-Object { $formulaType.IsInstanceOfType($_) }
+    $modeButton = $row.Children | Where-Object { $_.GetType().Name -eq 'SHButtonChromeless' }
+    if ([System.Windows.Controls.Grid]::GetColumn($cell) -ne $index -or
+        [System.Windows.Automation.AutomationProperties]::GetAutomationId($cell) -ne $boundNames[$index] -or
+        $numericBound.Value -ne $boundDefaults[$index] -or $null -eq $formulaBound -or $null -eq $modeButton -or
+        $numericBound.Visibility -ne [System.Windows.Visibility]::Visible -or
+        $formulaBound.Visibility -ne [System.Windows.Visibility]::Collapsed) {
+        throw "Filter bound $($boundNames[$index]) is missing, misplaced or has the wrong default."
+    }
+}
+$minInputRow = $boundsRow.Children[0].Children[1]
+$minInputNumeric = $minInputRow.Children | Where-Object { $_.GetType().Name -eq 'NumericUpDown' }
+$minInputFormula = $minInputRow.Children | Where-Object { $formulaType.IsInstanceOfType($_) }
+$minInputMode = $minInputRow.Children | Where-Object { $_.GetType().Name -eq 'SHButtonChromeless' }
+$minInputNumeric.Value = 125.5
+if ([Math]::Abs($filterBlock.MinInput.Value - 125.5) -gt 0.0001) {
+    throw 'Editing a numeric filter bound must update its model.'
+}
+Click-Button $minInputMode
+if ($filterBlock.MinInput.Mode -ne [Enum]::Parse($returnMode, 'Formula') -or
+    $minInputFormula.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $minInputNumeric.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+    $filterBlock.MinInput.Formula.Expression -ne '125.5') {
+    throw 'Switching a bound to NCalc must start with the previous numeric value.'
+}
+$minInputFormula.Expression = [Activator]::CreateInstance($expressionType,
+    [object[]]@('50 + 75', [Enum]::Parse($interpreterType, 'NCalc')))
+if ($filterBlock.MinInput.Formula.Expression -ne '50 + 75') {
+    throw 'Editing an NCalc bound must update its model.'
+}
+$minInputFormula.Expression.Expression = '100 + 25'
+if ($filterBlock.MinInput.Formula.Expression -ne '100 + 25') {
+    throw 'In-place edits to an NCalc bound must update its model.'
+}
+$minInputFormula.Expression.Interpreter = [Enum]::Parse($interpreterType, 'Javascript')
+if ($filterBlock.MinInput.Formula.Interpreter -ne [Enum]::Parse($interpreterType, 'NCalc') -or
+    $minInputFormula.Expression.Interpreter -ne [Enum]::Parse($interpreterType, 'NCalc')) {
+    throw 'Filter-bound formulas must remain in NCalc mode.'
+}
+Click-Button $minInputMode
+if ($filterBlock.MinInput.Mode -ne [Enum]::Parse($returnMode, 'Fixed') -or
+    $minInputNumeric.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $minInputNumeric.Value -ne 125.5) {
+    throw 'Switching back to numeric mode must preserve the previous numeric value.'
+}
+Click-Button $minInputMode
+if ($filterBlock.MinInput.Formula.Expression -ne '100 + 25') {
+    throw 'Switching back to formula mode must preserve the previous formula.'
+}
+for ($index = 1; $index -lt $boundNames.Count; $index++) {
+    $boundName = $boundNames[$index]
+    $row = $boundsRow.Children[$index].Children[1]
+    $numericBound = $row.Children | Where-Object { $_.GetType().Name -eq 'NumericUpDown' }
+    $formulaBound = $row.Children | Where-Object { $formulaType.IsInstanceOfType($_) }
+    $modeButton = $row.Children | Where-Object { $_.GetType().Name -eq 'SHButtonChromeless' }
+    $numericBound.Value = 200 + $index
+    if ($filterBlock.$boundName.Value -ne 200 + $index) {
+        throw "Editing numeric bound $boundName did not update its model."
+    }
+    Click-Button $modeButton
+    $formulaBound.Expression = [Activator]::CreateInstance($expressionType,
+        [object[]]@("100 + $index", [Enum]::Parse($interpreterType, 'NCalc')))
+    if ($filterBlock.$boundName.Mode -ne [Enum]::Parse($returnMode, 'Formula') -or
+        $filterBlock.$boundName.Formula.Expression -ne "100 + $index") {
+        throw "Editing formula bound $boundName did not update its model."
+    }
+}
+$boundsSourceParameters = New-Object System.Windows.Interop.HwndSourceParameters('FilterBoundsLayoutTests')
+$boundsSourceParameters.Width = 800
+$boundsSourceParameters.Height = 600
+$boundsSource = New-Object System.Windows.Interop.HwndSource($boundsSourceParameters)
+$boundsSource.RootVisual = $filterParent
+try {
+    foreach ($layoutWidth in @(400, 560)) {
+        $boundsRow.Measure((New-Object System.Windows.Size($layoutWidth, [double]::PositiveInfinity)))
+        $boundsRow.Arrange((New-Object System.Windows.Rect(0, 0, $layoutWidth, $boundsRow.DesiredSize.Height)))
+        $previousRight = 0
+        foreach ($cell in $boundsRow.Children) {
+            $position = $cell.TranslatePoint((New-Object System.Windows.Point(0, 0)), $boundsRow)
+            $row = $cell.Children[1]
+            $visibleEditor = $row.Children | Where-Object {
+                ($_.GetType().Name -eq 'NumericUpDown' -or $formulaType.IsInstanceOfType($_)) -and
+                $_.Visibility -eq [System.Windows.Visibility]::Visible
+            }
+            $modeButton = $row.Children | Where-Object { $_.GetType().Name -eq 'SHButtonChromeless' }
+            $editorPosition = $visibleEditor.TranslatePoint((New-Object System.Windows.Point(0, 0)), $row)
+            $buttonPosition = $modeButton.TranslatePoint((New-Object System.Windows.Point(0, 0)), $row)
+            if ($cell.ActualWidth -le 0 -or $position.X -lt $previousRight - 0.1 -or
+                $position.X + $cell.ActualWidth -gt $boundsRow.ActualWidth + 0.1 -or
+                $visibleEditor.ActualWidth -le 0 -or $editorPosition.X + $visibleEditor.ActualWidth -gt $buttonPosition.X + 0.1 -or
+                $buttonPosition.X + $modeButton.ActualWidth -gt $row.ActualWidth + 0.1) {
+                throw "The four filter bounds must fit without overlapping on one row at width $layoutWidth."
+            }
+            $previousRight = $position.X + $cell.ActualWidth
+        }
+    }
+}
+finally {
+    $boundsSource.RootVisual = $null
+    $boundsSource.Dispose()
 }
 $previousCurve = $filterBlock.ResponseCurve
 $curvePreview.Filter.ControlPointsEx[1].Y = 10
@@ -1085,6 +1196,9 @@ $filterCopy = $filterSetting.Blocks[1]
 if ($filterCopy.Kind -ne [Enum]::Parse($blockKind, 'Filter') -or
     $filterCopy.Children.Count -ne $filterBlock.Children.Count -or
     [object]::ReferenceEquals($filterCopy.ResponseCurve, $filterBlock.ResponseCurve) -or
+    [object]::ReferenceEquals($filterCopy.MinInput, $filterBlock.MinInput) -or
+    $filterCopy.MinInput.Formula.Expression -ne '100 + 25' -or
+    $filterCopy.MaxOutput.Formula.Expression -ne '100 + 3' -or
     [Math]::Abs($filterCopy.ResponseCurve.GetOutput([double]0.4) - 0.2) -gt 0.0001) {
     throw 'Duplicating a filter must preserve its subtree and independently copy its curve.'
 }
@@ -1102,7 +1216,13 @@ $boolSetting = $pluginType.GetField('_dynamicSettings', $flags).GetValue($boolPl
 Click-Button $boolToolbar.Children[2]
 $boolFilter = $boolSetting.Blocks[0]
 $boolFilterContent = $boolSection.Children[1].Child.Children[0].Child.Children[1].Children[0]
-$thresholdInput = $boolFilterContent.Children[1].Children | Where-Object { $_.GetType().Name -eq 'NumericUpDown' }
+$boolBoundsRow = $boolFilterContent.Children[1]
+$thresholdInput = $boolFilterContent.Children[2].Children | Where-Object { $_.GetType().Name -eq 'NumericUpDown' }
+if ($boolBoundsRow.Children.Count -ne 4 -or $boolFilter.MinInput.Value -ne 0 -or
+    $boolFilter.MaxInput.Value -ne 1 -or $boolFilter.MinOutput.Value -ne 0 -or
+    $boolFilter.MaxOutput.Value -ne 1) {
+    throw 'A boolean filter must default to input and output bounds of 0 to 1.'
+}
 if ($null -eq $thresholdInput -or $thresholdInput.Value -ne 50 -or $boolFilter.BooleanThreshold -ne 0.5) {
     throw 'A boolean filter must expose its default 50 percent activation threshold.'
 }

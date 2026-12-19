@@ -12,6 +12,12 @@
   <data name="BDHEnhancedControls_AddFilter" xml:space="preserve"><value>Ajouter un filtre</value></data>
   <data name="BDHEnhancedControls_FilterBlock" xml:space="preserve"><value>Filtre</value></data>
   <data name="BDHEnhancedControls_FilterThreshold" xml:space="preserve"><value>Seuil d’activation (%)</value></data>
+  <data name="BDHEnhancedControls_FilterMinInput" xml:space="preserve"><value>Entrée min.</value></data>
+  <data name="BDHEnhancedControls_FilterMaxInput" xml:space="preserve"><value>Entrée max.</value></data>
+  <data name="BDHEnhancedControls_FilterMinOutput" xml:space="preserve"><value>Sortie min.</value></data>
+  <data name="BDHEnhancedControls_FilterMaxOutput" xml:space="preserve"><value>Sortie max.</value></data>
+  <data name="BDHEnhancedControls_FilterUseFormula" xml:space="preserve"><value>Utiliser une formule NCalc</value></data>
+  <data name="BDHEnhancedControls_FilterUseNumber" xml:space="preserve"><value>Utiliser une valeur numérique</value></data>
   <data name="BDHEnhancedControls_DownloadUpdate" xml:space="preserve"><value>Télécharger l'installateur de mise à jour</value></data>
   <data name="BDHEnhancedControls_CheckUpdates" xml:space="preserve"><value>Vérifier les mises à jour</value></data>
   <data name="BDHEnhancedControls_InstallerUnavailable" xml:space="preserve"><value>Installateur indisponible pour cette version</value></data>
