@@ -2267,10 +2267,10 @@ namespace User.BDHEnhancedControls
                     var numeric = new NumericUpDown
                     {
                         Value = block.FixedValue,
-                        Minimum = MinimumSetting,
-                        Maximum = MaximumSetting,
-                        Interval = AdjustmentStep,
-                        StringFormat = "F0",
+                        Minimum = double.MinValue,
+                        Maximum = double.MaxValue,
+                        Interval = 1,
+                        StringFormat = "G",
                         MinWidth = 100,
                         Height = 26
                     };
@@ -2278,7 +2278,7 @@ namespace User.BDHEnhancedControls
                     {
                         if (args.NewValue.HasValue)
                         {
-                            block.FixedValue = Clamp((int)Math.Round(args.NewValue.Value, MidpointRounding.AwayFromZero));
+                            block.FixedValue = args.NewValue.Value;
                         }
                     };
                     fixedEditor = numeric;
@@ -3225,7 +3225,7 @@ namespace User.BDHEnhancedControls
                 TryNumericValue(result, out double number))
             {
                 setting.ErrorReported = false;
-                return Clamp((int)Math.Round(number, MidpointRounding.AwayFromZero));
+                return (int)Math.Round(Math.Max(MinimumSetting, Math.Min(MaximumSetting, number)), MidpointRounding.AwayFromZero);
             }
 
             return setting.DefaultValue;
@@ -3362,7 +3362,7 @@ namespace User.BDHEnhancedControls
                         Math.Max(0, Math.Min(1, block.BooleanThreshold));
                     value = expectsBoolean
                         ? (object)(output >= threshold)
-                        : (int)Math.Round(Math.Max(MinimumSetting, Math.Min(MaximumSetting, output)), MidpointRounding.AwayFromZero);
+                        : output;
                     block.EffectiveValue = value;
                     return true;
                 }
@@ -3381,7 +3381,12 @@ namespace User.BDHEnhancedControls
                 }
                 if (!expectsBoolean && block.ReturnMode == ReturnValueMode.Fixed)
                 {
-                    value = Clamp(block.FixedValue);
+                    if (double.IsNaN(block.FixedValue) || double.IsInfinity(block.FixedValue))
+                    {
+                        ReportFormulaError(name, block, "fixed return value must be finite");
+                        continue;
+                    }
+                    value = block.FixedValue;
                     block.EffectiveValue = value;
                     setting.ActiveBlock = block;
                     return true;
@@ -3417,7 +3422,7 @@ namespace User.BDHEnhancedControls
                 }
                 else if (TryNumericValue(result, out double numericValue))
                 {
-                    value = Clamp((int)Math.Round(numericValue, MidpointRounding.AwayFromZero));
+                    value = numericValue;
                     block.EffectiveValue = value;
                     setting.ActiveBlock = block;
                     return true;
@@ -4396,7 +4401,7 @@ namespace User.BDHEnhancedControls
         public bool IsExpanded { get; set; }
         public ExpressionValue ConditionFormula { get; set; } = new ExpressionValue("", Interpreter.NCalc);
         public ReturnValueMode ReturnMode { get; set; } = ReturnValueMode.Fixed;
-        public int FixedValue { get; set; }
+        public double FixedValue { get; set; }
         public bool FixedBoolean { get; set; }
         public ExpressionValue ReturnFormula { get; set; } = new ExpressionValue("", Interpreter.NCalc);
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]

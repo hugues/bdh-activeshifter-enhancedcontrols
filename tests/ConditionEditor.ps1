@@ -521,6 +521,13 @@ $leafRoot = $leafCard.Child
 $leafTitle = $leafRoot.Children[0]
 $leafEditor = $leafRoot.Children[1]
 $leafType = $leafEditor.Children | Where-Object { $_ -is [System.Windows.Controls.ComboBox] }
+$leafFixedInput = $leafEditor.Children | Where-Object { $_.GetType().Name -eq 'NumericUpDown' }
+foreach ($unboundedValue in @(-500.5, 1500.25)) {
+    $leafFixedInput.Value = $unboundedValue
+    if ([Math]::Abs($leaf.FixedValue - $unboundedValue) -gt 0.0001) {
+        throw 'A fixed return-value input must preserve numbers outside 0-1000 and decimals.'
+    }
+}
 $leafExpandButton = $leafTitle.Children | Where-Object {
     $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }

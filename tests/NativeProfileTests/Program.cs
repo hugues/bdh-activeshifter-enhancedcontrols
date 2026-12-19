@@ -229,6 +229,58 @@ internal static class Program
         engine.SetValue(plugin, Activator.CreateInstance(engine.FieldType));
 
         var evaluateNumeric = typeof(BDHEnhancedControlsPlugin).GetMethod("EvaluateConditionalNumeric", flags);
+        var unboundedLeaf = new ConditionBlock { Kind = ConditionBlockKind.ReturnValue };
+        var unboundedSetting = new ConditionalValue { AutoUpdateEnabled = true };
+        unboundedSetting.Blocks.Add(unboundedLeaf);
+        var unboundedEffective = typeof(ConditionBlock).GetField("EffectiveValue", flags);
+        foreach (var sample in new[]
+        {
+            new[] { -125.5, 0.0 }, new[] { 1500.5, 1000.0 },
+            new[] { 500.5, 501.0 }, new[] { double.MaxValue, 1000.0 },
+            new[] { -double.MaxValue, 0.0 }
+        })
+        {
+            unboundedLeaf.FixedValue = sample[0];
+            Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", unboundedSetting }) == (int)sample[1] &&
+                Convert.ToDouble(unboundedEffective.GetValue(unboundedLeaf)) == sample[0],
+                "A fixed return value was bounded or rounded before the final parameter output.");
+        }
+        unboundedLeaf.ReturnMode = ReturnValueMode.Formula;
+        unboundedLeaf.ReturnFormula = new ExpressionValue("-500.5", Interpreter.NCalc);
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", unboundedSetting }) == 0 &&
+            Convert.ToDouble(unboundedEffective.GetValue(unboundedLeaf)) == -500.5,
+            "A formula return value was bounded or rounded before the final parameter output.");
+        var legacyFixedLeaf = JsonConvert.DeserializeObject<ConditionBlock>("{\"Kind\":1,\"FixedValue\":1500}");
+        Require(legacyFixedLeaf.FixedValue == 1500,
+            "A fixed value from an existing profile was not restored.");
+        var innerUnboundedFilter = new ConditionBlock
+        {
+            Kind = ConditionBlockKind.Filter,
+            ResponseCurve = new SplineFilter(),
+            MinInput = new FilterBound { Value = -1000 },
+            MaxInput = new FilterBound { Value = 1000 },
+            MinOutput = new FilterBound { Value = -2000 },
+            MaxOutput = new FilterBound { Value = 0 }
+        };
+        unboundedLeaf.ReturnMode = ReturnValueMode.Fixed;
+        unboundedLeaf.FixedValue = -500;
+        innerUnboundedFilter.Children.Add(unboundedLeaf);
+        var outerUnboundedFilter = new ConditionBlock
+        {
+            Kind = ConditionBlockKind.Filter,
+            ResponseCurve = new SplineFilter(),
+            MinInput = new FilterBound { Value = -2000 },
+            MaxInput = new FilterBound { Value = 0 },
+            MinOutput = new FilterBound { Value = 0 },
+            MaxOutput = new FilterBound { Value = 1000 }
+        };
+        outerUnboundedFilter.Children.Add(innerUnboundedFilter);
+        unboundedSetting.Blocks.Clear();
+        unboundedSetting.Blocks.Add(outerUnboundedFilter);
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", unboundedSetting }) == 250 &&
+            Convert.ToDouble(unboundedEffective.GetValue(unboundedLeaf)) == -500 &&
+            Convert.ToDouble(unboundedEffective.GetValue(innerUnboundedFilter)) == -1500,
+            "Nested filters must receive unbounded child and intermediate return values.");
         var rangedFilter = new ConditionBlock
         {
             Kind = ConditionBlockKind.Filter,
@@ -351,7 +403,7 @@ internal static class Program
         filterSetting.Blocks.Add(filterBlock);
         var filterEffectiveValue = typeof(ConditionBlock).GetField("EffectiveValue", flags);
         Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", filterSetting }) == 250 &&
-            (int)filterEffectiveValue.GetValue(filterChild) == 500 && (int)filterEffectiveValue.GetValue(filterBlock) == 250,
+            Convert.ToDouble(filterEffectiveValue.GetValue(filterChild)) == 500 && Convert.ToDouble(filterEffectiveValue.GetValue(filterBlock)) == 250,
             "The response filter did not transform the child's numeric return value.");
         var nonMonotonicCurve = new SplineFilter { CurveFitting = CurveFitting.Linear };
         nonMonotonicCurve.SetControlPoints(new[] { new ControlPoint(0, 0), new ControlPoint(50, 80), new ControlPoint(100, 20) });
@@ -382,7 +434,7 @@ internal static class Program
         filterSetting.Blocks.Clear();
         filterSetting.Blocks.Add(outerFilter);
         Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", filterSetting }) == 125 &&
-            (int)filterEffectiveValue.GetValue(filterBlock) == 250 && (int)filterEffectiveValue.GetValue(outerFilter) == 125,
+            Convert.ToDouble(filterEffectiveValue.GetValue(filterBlock)) == 250 && Convert.ToDouble(filterEffectiveValue.GetValue(outerFilter)) == 125,
             "Nested filters did not compose their response curves in order.");
         filterSetting.Blocks.Clear();
         filterSetting.Blocks.Add(filterBlock);
@@ -478,9 +530,9 @@ internal static class Program
         Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue }) == 321,
             "Nested conditional groups did not return a fixed numeric leaf.");
         var effectiveValue = typeof(ConditionBlock).GetField("EffectiveValue", flags);
-        Require((int)effectiveValue.GetValue(outerGroup) == 321 &&
-            (int)effectiveValue.GetValue(innerGroup) == 321 &&
-            (int)effectiveValue.GetValue(innerGroup.Children[0]) == 321,
+        Require(Convert.ToDouble(effectiveValue.GetValue(outerGroup)) == 321 &&
+            Convert.ToDouble(effectiveValue.GetValue(innerGroup)) == 321 &&
+            Convert.ToDouble(effectiveValue.GetValue(innerGroup.Children[0])) == 321,
             "The effective return value was not propagated through the active group path.");
         Require(!JsonConvert.SerializeObject(nestedValue).Contains("EffectiveValue"),
             "An ephemeral effective value was serialized into a profile.");
@@ -509,7 +561,7 @@ internal static class Program
         nestedValue.Blocks.Add(formulaLeaf);
         Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue }) == 450,
             "An NCalc return-value leaf did not evaluate.");
-        Require((int)effectiveValue.GetValue(formulaLeaf) == 450,
+        Require(Convert.ToDouble(effectiveValue.GetValue(formulaLeaf)) == 450,
             "A formula leaf did not retain its effective return value.");
         formulaLeaf.ReturnFormula = new ExpressionValue("return 525;", Interpreter.Javascript);
         Require(formulaLeaf.ReturnFormula.Interpreter == Interpreter.Javascript,
