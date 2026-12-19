@@ -28,11 +28,13 @@ $read = [Linq.Expressions.Expression]::Lambda(
     $readType, [Linq.Expressions.Expression]::Constant([object]0, [object]),
     [Linq.Expressions.ParameterExpression[]]@($parameter)).Compile()
 $application = New-Object System.Windows.Application
+$application.ShutdownMode = [System.Windows.ShutdownMode]::OnExplicitShutdown
 $theme = New-Object System.Windows.ResourceDictionary
 $theme.Source = New-Object Uri('pack://application:,,,/SimHub.Plugins;component/Themes/Generic.xaml')
 $application.Resources.MergedDictionaries.Add($theme)
 $accentBrush = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Colors]::DarkCyan)
-$application.Resources['AccentColorBrush'] = $accentBrush
+$application.Resources['AccentColorBrush'] = $accentBrush.PSObject.BaseObject
+$application.Resources['BlackColor'] = [System.Windows.Media.Colors]::Black
 $plugin = [Activator]::CreateInstance($pluginType)
 $createSectionHeading = $pluginType.GetMethod('CreateSectionHeading', [Reflection.BindingFlags]'Static,NonPublic')
 $sectionHeading = $createSectionHeading.Invoke($null, [object[]]@('Grinding Strength'))
@@ -80,16 +82,18 @@ $list = $rootZone.Child
 $actions = $section.Children[2]
 $addReturn = $toolbar.Children[0]
 $addConditional = $toolbar.Children[1]
+$addFilter = $toolbar.Children[2]
 if ($list.GetType().Name -ne 'StackPanel' -or
     $addReturn.GetType().Name -ne 'SHButtonSecondary' -or
-    $addConditional.GetType().Name -ne 'SHButtonSecondary') {
+    $addConditional.GetType().Name -ne 'SHButtonSecondary' -or
+    $addFilter.GetType().Name -ne 'SHButtonSecondary' -or $toolbar.GetType().Name -ne 'WrapPanel') {
     throw 'The block editor must use the shared panel and SimHub add buttons.'
 }
 if ($toolbar.HorizontalAlignment -ne [System.Windows.HorizontalAlignment]::Right) {
     throw 'The Add buttons must be aligned on the right of the editor.'
 }
-if ($addReturn.Height -ne $addConditional.Height -or $addReturn.Height -ne 30) {
-    throw 'The Add return value and Add conditional block buttons must have the same fixed height.'
+if ($addReturn.Height -ne $addConditional.Height -or $addReturn.Height -ne $addFilter.Height -or $addReturn.Height -ne 30) {
+    throw 'All Add buttons must have the same fixed height.'
 }
 function Assert-ActionLayout($row, $button, $label, $control) {
     if ($null -eq $button -or $null -eq $label -or $null -eq $control -or
@@ -129,16 +133,21 @@ if (-not $hapticsSetting.DefaultBoolean) { throw 'The haptics fallback checkbox 
 $hapticsFallback.IsChecked = $false
 if ($hapticsSetting.DefaultBoolean) { throw 'The haptics fallback checkbox did not clear its setting.' }
 function Click-Button($button) {
-    $button.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Button]::ClickEvent)))
+    try {
+        $button.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Button]::ClickEvent)))
+    }
+    catch {
+        throw $_.Exception.ToString()
+    }
 }
 
 $setting = $pluginType.GetField('_dynamicSettings', $flags).GetValue($plugin).Values['Grinding Strength']
-$addButtons = @($addReturn, $addConditional)
+$addButtons = @($addReturn, $addConditional, $addFilter)
 $blockKind = $assembly.GetType('User.BDHEnhancedControls.ConditionBlockKind', $true)
 $returnMode = $assembly.GetType('User.BDHEnhancedControls.ReturnValueMode', $true)
-if ($addButtons.Count -ne 2 -or $addButtons[0].Content -notmatch 'return value' -or
-    $addButtons[1].Content -notmatch 'conditional block') {
-    throw 'The editor toolbar must expose one return-value button and one conditional-block button.'
+if ($addButtons.Count -ne 3 -or $addButtons[0].Content -notmatch 'return value' -or
+    $addButtons[1].Content -notmatch 'conditional block' -or $addButtons[2].Content -notmatch 'filter') {
+    throw 'The editor toolbar must expose return-value, conditional-block and filter buttons.'
 }
 
 Click-Button $addConditional
@@ -410,7 +419,7 @@ if ($groupCard.Background.ToString() -ne $expectedAccent -or $groupCard.Backgrou
     $groupCard.BorderBrush.Opacity -ne $expectedAccentOpacity -or $resolvedAccent.Opacity -ne $expectedAccentOpacity) {
     throw 'The selected block must use the SimHub accent background at 50% opacity without changing the shared accent.'
 }
-foreach ($addButton in @($addReturn, $addConditional)) {
+foreach ($addButton in @($addReturn, $addConditional, $addFilter)) {
     $addMouseDown = New-Object System.Windows.Input.MouseButtonEventArgs(
         [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
     $addMouseDown.RoutedEvent = [System.Windows.Input.Mouse]::PreviewMouseDownEvent
@@ -947,6 +956,162 @@ try {
 finally {
     $clearDropMarker.Invoke($plugin, @())
     $releasePayload.Invoke($null, [object[]]@($token))
+}
+
+$filterPlugin = [Activator]::CreateInstance($pluginType)
+$filterParent = New-Object System.Windows.Controls.StackPanel
+$filterBindings = New-Object System.Windows.Controls.StackPanel
+$filterRefresh = [Activator]::CreateInstance($refreshType)
+$pluginType.GetMethod('AddDynamicEditor', $flags).Invoke($filterPlugin, [object[]]@(
+    $filterParent.PSObject.BaseObject, 'Retention Strength', 'Retention Strength', $false, $read, $true,
+    $filterRefresh, $filterBindings.PSObject.BaseObject)) | Out-Null
+$filterSection = $filterParent.Children[0].Child.Children[1].Children[0].Children[0].Child
+$filterToolbar = $filterSection.Children[0]
+$filterList = $filterSection.Children[1].Child
+$filterSetting = $pluginType.GetField('_dynamicSettings', $flags).GetValue($filterPlugin).Values['Retention Strength']
+if ($null -eq [System.Windows.Application]::Current -or
+    $null -eq [System.Windows.Application]::Current.TryFindResource('AccentColorBrush') -or
+    $null -eq [System.Windows.Application]::Current.TryFindResource('BlackColor')) {
+    throw 'The SimHub spline test requires an active WPF application and its accent and foreground resources.'
+}
+Click-Button $filterToolbar.Children[2]
+if ($filterSetting.Blocks.Count -ne 1 -or $filterSetting.Blocks[0].Kind -ne [Enum]::Parse($blockKind, 'Filter')) {
+    throw 'The Add filter button must create a filter block.'
+}
+$filterBlock = $filterSetting.Blocks[0]
+$filterCard = $filterList.Children[0]
+$filterRoot = $filterCard.Child
+$filterArea = $filterRoot.Children[1]
+$filterContent = $filterArea.Children[0]
+$curvePreview = $filterContent.Children[0]
+$filterChildren = $filterRoot.Children[2].Child
+$hasConditions = $pluginType.GetMethod('HasConditions', [Reflection.BindingFlags]'Static,NonPublic')
+if (-not $filterBlock.IsExpanded -or $curvePreview.GetType().FullName -ne
+    'SimHub.Plugins.GenericResponseFilters.SplineResponseCurve' -or
+    $null -eq $filterBlock.ResponseCurve -or
+    [object]::ReferenceEquals($curvePreview.Filter, $filterBlock.ResponseCurve) -or
+    $filterContent.Children.Count -ne 1 -or $hasConditions.Invoke($null, [object[]]@($filterSetting))) {
+    throw 'A numeric filter must use an independent native spline editor without a boolean threshold.'
+}
+$previousCurve = $filterBlock.ResponseCurve
+$curvePreview.Filter.ControlPointsEx[1].Y = 10
+if ([Math]::Abs($filterBlock.ResponseCurve.GetOutput([double]0.2) - 0.1) -gt 0.0001 -or
+    [Math]::Abs($previousCurve.GetOutput([double]0.2) - 0.2) -gt 0.0001 -or
+    [object]::ReferenceEquals($filterBlock.ResponseCurve, $curvePreview.Filter)) {
+    throw 'Editing a curve must atomically replace the evaluated model with an independent copy.'
+}
+$nativeEditorType = $simhub.GetType('SimHub.Plugins.GenericResponseFilters.SplineResponseCurveEditor', $true)
+$nativeEditor = [Activator]::CreateInstance($nativeEditorType, [object[]]@($curvePreview.Filter))
+$nativeEditor.EditedFilter.ControlPointsEx[2].Y = 20
+$nativeSave = $nativeEditorType.GetMethod('SaveButton_Click', [Reflection.BindingFlags]'Instance,NonPublic')
+$saveArgs = New-Object System.Windows.RoutedEventArgs
+$nativeSave.Invoke($nativeEditor, [object[]]@($null, $saveArgs.PSObject.BaseObject))
+if ([Math]::Abs($filterBlock.ResponseCurve.GetOutput([double]0.4) - 0.2) -gt 0.0001 -or
+    [object]::ReferenceEquals($filterBlock.ResponseCurve, $curvePreview.Filter)) {
+    throw 'Saving the native curve editor must update the independently evaluated filter.'
+}
+$cancelEditor = [Activator]::CreateInstance($nativeEditorType, [object[]]@($curvePreview.Filter))
+$cancelEditor.EditedFilter.ControlPointsEx[2].Y = 70
+$nativeCancel = $nativeEditorType.GetMethod('CancelButton_Click', [Reflection.BindingFlags]'Instance,NonPublic')
+$nativeCancel.Invoke($cancelEditor, [object[]]@($null, $saveArgs.PSObject.BaseObject))
+if ([Math]::Abs($filterBlock.ResponseCurve.GetOutput([double]0.4) - 0.2) -gt 0.0001) {
+    throw 'Cancelling the native curve editor must leave the evaluated filter unchanged.'
+}
+$selectBlock.Invoke($filterPlugin, [object[]]@($filterSetting, $filterSetting.Blocks, $filterList,
+    $filterBlock, $filterCard))
+Click-Button $filterToolbar.Children[0]
+if ($filterBlock.Children.Count -ne 1 -or
+    $filterBlock.Children[0].Kind -ne [Enum]::Parse($blockKind, 'ReturnValue') -or
+    -not [object]::ReferenceEquals($filterChildren.Children[0].Tag, $filterBlock.Children[0]) -or
+    -not $hasConditions.Invoke($null, [object[]]@($filterSetting))) {
+    throw 'A selected filter must accept return-value children.'
+}
+Click-Button $filterToolbar.Children[2]
+if ($filterBlock.Children.Count -ne 2 -or
+    $filterBlock.Children[1].Kind -ne [Enum]::Parse($blockKind, 'Filter')) {
+    throw 'A selected filter must accept nested filter blocks.'
+}
+$containsChildren = $pluginType.GetMethod('IsConditionDropInsideChildren', $flags)
+if (-not $containsChildren.Invoke($filterPlugin, [object[]]@($filterChildren.Children[0], $filterBlock))) {
+    throw 'A filter must route drag events to its children like a conditional group.'
+}
+$filterToggle = $pluginType.GetMethod('ToggleConditionBlockExpanded', $flags)
+$filterToggle.Invoke($filterPlugin, [object[]]@($filterBlock, [System.Windows.Input.ModifierKeys]::Control))
+if ($filterBlock.IsExpanded -or $filterBlock.Children[0].IsExpanded -or
+    $filterArea.Visibility -ne [System.Windows.Visibility]::Collapsed) {
+    throw 'Ctrl-clicking a filter must collapse its curve and child blocks.'
+}
+$filterToggle.Invoke($filterPlugin, [object[]]@($filterBlock, [System.Windows.Input.ModifierKeys]::Control))
+$pluginType.GetMethod('ClearConditionBlockSelection', $flags).Invoke($filterPlugin, @())
+Click-Button $filterToolbar.Children[0]
+$filterSourceCard = $filterList.Children[1]
+$filterTargetCard = $filterChildren.Children[0]
+$token = $registerPayload.Invoke($null, [object[]]@($filterSourceCard.DataContext))
+try {
+    $filterDragData = New-Object System.Windows.DataObject
+    $filterDragData.SetData([System.Windows.DataFormats]::StringFormat, $token, $false)
+    $filterDragArgs = $dragConstructor.Invoke([object[]]@($filterDragData.PSObject.BaseObject,
+        [System.Windows.DragDropKeyStates]::LeftMouseButton, [System.Windows.DragDropEffects]::Move,
+        $filterTargetCard.PSObject.BaseObject, $dragPoint.PSObject.BaseObject))
+    $filterDragArgs.RoutedEvent = [System.Windows.DragDrop]::PreviewDragOverEvent
+    $filterTargetCard.RaiseEvent($filterDragArgs)
+    if ($filterDragArgs.Effects -ne [System.Windows.DragDropEffects]::Move -or
+        -not [object]::ReferenceEquals($pluginType.GetField('_conditionInsertionPanel', $flags).GetValue($filterPlugin), $filterChildren)) {
+        throw 'Dragging over a filter child must show the insertion marker inside the filter.'
+    }
+    $filterDropArgs = $dragConstructor.Invoke([object[]]@($filterDragData.PSObject.BaseObject,
+        [System.Windows.DragDropKeyStates]::LeftMouseButton, [System.Windows.DragDropEffects]::Move,
+        $filterTargetCard.PSObject.BaseObject, $dragPoint.PSObject.BaseObject))
+    $filterDropArgs.RoutedEvent = [System.Windows.DragDrop]::PreviewDropEvent
+    $filterTargetCard.RaiseEvent($filterDropArgs)
+    if ($filterDropArgs.Effects -ne [System.Windows.DragDropEffects]::Move -or
+        $filterSetting.Blocks.Count -ne 1 -or $filterBlock.Children.Count -ne 3 -or
+        -not $filterBlock.Children.Contains($filterSourceCard.Tag)) {
+        throw 'A root block must be movable into a filter using the normal nested drop behavior.'
+    }
+}
+finally {
+    $clearDropMarker.Invoke($filterPlugin, @())
+    $releasePayload.Invoke($null, [object[]]@($token))
+}
+$filterActions = $filterRoot.Children[0].Children | Where-Object { $_ -is [System.Windows.Controls.StackPanel] }
+Click-Button $filterActions.Children[1]
+$filterCopy = $filterSetting.Blocks[1]
+if ($filterCopy.Kind -ne [Enum]::Parse($blockKind, 'Filter') -or
+    $filterCopy.Children.Count -ne $filterBlock.Children.Count -or
+    [object]::ReferenceEquals($filterCopy.ResponseCurve, $filterBlock.ResponseCurve) -or
+    [Math]::Abs($filterCopy.ResponseCurve.GetOutput([double]0.4) - 0.2) -gt 0.0001) {
+    throw 'Duplicating a filter must preserve its subtree and independently copy its curve.'
+}
+
+$boolPlugin = [Activator]::CreateInstance($pluginType)
+$boolParent = New-Object System.Windows.Controls.StackPanel
+$boolBindings = New-Object System.Windows.Controls.StackPanel
+$boolRefresh = [Activator]::CreateInstance($refreshType)
+$pluginType.GetMethod('AddDynamicEditor', $flags).Invoke($boolPlugin, [object[]]@(
+    $boolParent.PSObject.BaseObject, 'Haptics', 'Haptics', $true, $read, $true,
+    $boolRefresh, $boolBindings.PSObject.BaseObject)) | Out-Null
+$boolSection = $boolParent.Children[0].Child.Children[1].Children[0].Children[0].Child
+$boolToolbar = $boolSection.Children[0]
+$boolSetting = $pluginType.GetField('_dynamicSettings', $flags).GetValue($boolPlugin).Values['Haptics']
+Click-Button $boolToolbar.Children[2]
+$boolFilter = $boolSetting.Blocks[0]
+$boolFilterContent = $boolSection.Children[1].Child.Children[0].Child.Children[1].Children[0]
+$thresholdInput = $boolFilterContent.Children[1].Children | Where-Object { $_.GetType().Name -eq 'NumericUpDown' }
+if ($null -eq $thresholdInput -or $thresholdInput.Value -ne 50 -or $boolFilter.BooleanThreshold -ne 0.5) {
+    throw 'A boolean filter must expose its default 50 percent activation threshold.'
+}
+$thresholdInput.Value = 65
+if ([Math]::Abs($boolFilter.BooleanThreshold - 0.65) -gt 0.0001) {
+    throw 'Editing the boolean threshold must update the filter model.'
+}
+$thresholdInput.Value = 0
+if ($boolFilter.BooleanThreshold -ne 0) {
+    throw 'The boolean activation threshold must accept 0 percent.'
+}
+$thresholdInput.Value = 100
+if ($boolFilter.BooleanThreshold -ne 1) {
+    throw 'The boolean activation threshold must accept 100 percent.'
 }
 
 Write-Output 'Condition block editor tests passed.'

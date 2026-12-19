@@ -287,6 +287,23 @@ internal static class Program
         Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", restoredFilterSetting }) == 250 &&
             restoredFilterSetting.Blocks[0].BooleanThreshold == 0.85,
             "The response curve and threshold did not survive profile serialization.");
+        var nativeFilterProfile = new BdhNativeProfile
+        {
+            Values = JObject.FromObject(new System.Collections.Generic.Dictionary<string, ConditionalValue>
+            {
+                ["Spring Strength"] = filterSetting
+            })
+        };
+        var profileValues = nativeFilterProfile.ToParameterProfile();
+        var profilePlugin = new BDHEnhancedControlsPlugin();
+        typeof(BDHEnhancedControlsPlugin).GetMethod("ApplyProfile", flags).Invoke(profilePlugin, new object[] { profileValues });
+        var profileState = (DynamicSettings)typeof(BDHEnhancedControlsPlugin)
+            .GetField("_dynamicSettings", flags).GetValue(profilePlugin);
+        var appliedFilterSetting = profileState.Values["Spring Strength"];
+        Require((int)evaluateNumeric.Invoke(profilePlugin, new object[] { "Spring Strength", appliedFilterSetting }) == 250 &&
+            appliedFilterSetting.Blocks[0].BooleanThreshold == 0.85 &&
+            !ReferenceEquals(appliedFilterSetting.Blocks[0].ResponseCurve, profileValues.Values["Spring Strength"].Blocks[0].ResponseCurve),
+            "Applying a native profile did not preserve an independent response curve and threshold.");
         var cloneBlock = typeof(BDHEnhancedControlsPlugin).GetMethod("CloneConditionBlock", BindingFlags.Static | BindingFlags.NonPublic);
         var filterCopy = (ConditionBlock)cloneBlock.Invoke(null, new object[] { filterBlock });
         Require(!ReferenceEquals(filterCopy.ResponseCurve, filterBlock.ResponseCurve) &&
