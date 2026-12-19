@@ -1,5 +1,6 @@
 using GameReaderCommon;
 using SimHub.Plugins;
+using SimHub.Plugins.GenericResponseFilters;
 using SimHub.Plugins.OutputPlugins.Dash.GLCDTemplating;
 using SimHub.Plugins.OutputPlugins.Dash.TemplatingCommon;
 using SimHub.Plugins.OutputPlugins.Dash.WPFUI;
@@ -1616,6 +1617,8 @@ namespace User.BDHEnhancedControls
                 FixedValue = source.FixedValue,
                 FixedBoolean = source.FixedBoolean,
                 ReturnFormula = CloneExpression(source.ReturnFormula),
+                ResponseCurve = CloneResponseCurve(source.ResponseCurve),
+                BooleanThreshold = source.BooleanThreshold,
                 Children = (source.Children ?? new List<ConditionBlock>())
                     .Where(child => child != null).Select(CloneConditionBlock).ToList()
             };
@@ -3022,6 +3025,54 @@ namespace User.BDHEnhancedControls
                     continue;
                 }
 
+                if (block.Kind == ConditionBlockKind.Filter)
+                {
+                    if (!TryEvaluateBlocks(name, setting, block.Children, expectsBoolean, out object childValue))
+                    {
+                        continue;
+                    }
+
+                    double input = expectsBoolean
+                        ? ((bool)childValue ? 1.0 : 0.0)
+                        : Convert.ToDouble(childValue, CultureInfo.InvariantCulture) / MaximumSetting;
+                    if (block.ResponseCurve == null)
+                    {
+                        block.ResponseCurve = new SplineFilter();
+                    }
+                    double filtered;
+                    try
+                    {
+                        filtered = block.ResponseCurve.GetOutput(input);
+                    }
+                    catch (Exception exception)
+                    {
+                        ClearConditionBlockEffectiveValues(block.Children);
+                        setting.ActiveBlock = null;
+                        ReportFormulaError(name, block, "response curve failed: " + exception.Message);
+                        continue;
+                    }
+                    if (double.IsNaN(filtered) || double.IsInfinity(filtered))
+                    {
+                        ClearConditionBlockEffectiveValues(block.Children);
+                        setting.ActiveBlock = null;
+                        ReportFormulaError(name, block, "response curve returned a non-finite value");
+                        continue;
+                    }
+                    filtered = Math.Max(0, Math.Min(1, filtered));
+                    double threshold = double.IsNaN(block.BooleanThreshold) ? 0.5 :
+                        Math.Max(0, Math.Min(1, block.BooleanThreshold));
+                    value = expectsBoolean
+                        ? (object)(filtered >= threshold)
+                        : Clamp((int)Math.Round(filtered * MaximumSetting, MidpointRounding.AwayFromZero));
+                    block.EffectiveValue = value;
+                    return true;
+                }
+
+                if (block.Kind != ConditionBlockKind.ReturnValue)
+                {
+                    continue;
+                }
+
                 if (expectsBoolean && block.ReturnMode == ReturnValueMode.Fixed)
                 {
                     value = block.FixedBoolean;
@@ -3219,8 +3270,16 @@ namespace User.BDHEnhancedControls
                     FixedValue = block.FixedValue,
                     FixedBoolean = block.FixedBoolean,
                     ReturnFormula = block.ReturnFormula,
+                    ResponseCurve = CloneResponseCurve(block.ResponseCurve),
+                    BooleanThreshold = block.BooleanThreshold,
                     Children = CloneConditionBlocks(block.Children)
                 }).ToList();
+        }
+
+        private static SplineFilter CloneResponseCurve(SplineFilter curve)
+        {
+            return curve == null ? null :
+                JsonConvert.DeserializeObject<SplineFilter>(JsonConvert.SerializeObject(curve));
         }
 
         private static string ProfilesDirectory =>
@@ -3978,7 +4037,8 @@ namespace User.BDHEnhancedControls
     public enum ConditionBlockKind
     {
         Conditional,
-        ReturnValue
+        ReturnValue,
+        Filter
     }
 
     public enum ReturnValueMode
@@ -3999,6 +4059,11 @@ namespace User.BDHEnhancedControls
         public int FixedValue { get; set; }
         public bool FixedBoolean { get; set; }
         public ExpressionValue ReturnFormula { get; set; } = new ExpressionValue("", Interpreter.NCalc);
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public SplineFilter ResponseCurve { get; set; }
+        [DefaultValue(0.5)]
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public double BooleanThreshold { get; set; } = 0.5;
         public List<ConditionBlock> Children { get; set; } = new List<ConditionBlock>();
         internal object EffectiveValue;
         internal bool ErrorReported;

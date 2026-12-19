@@ -10,6 +10,7 @@ using GameReaderCommon;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SimHub.Plugins;
+using SimHub.Plugins.GenericResponseFilters;
 using SimHub.Plugins.OutputPlugins.Dash.GLCDTemplating;
 using SimHub.Plugins.ProfilesCommon;
 using User.BDHEnhancedControls;
@@ -41,6 +42,17 @@ internal sealed class GameManagerProxy : RealProxy
             method.ReturnType == typeof(void) || !method.ReturnType.IsValueType ? null :
             Activator.CreateInstance(method.ReturnType);
         return new ReturnMessage(result, null, 0, call.LogicalCallContext, call);
+    }
+}
+
+internal sealed class InvalidResponseCurve : SplineFilter
+{
+    public bool Throws { get; set; }
+
+    public override double GetOutput(double value)
+    {
+        if (Throws) throw new InvalidOperationException("Invalid response curve");
+        return double.NaN;
     }
 }
 
@@ -217,6 +229,70 @@ internal static class Program
         engine.SetValue(plugin, Activator.CreateInstance(engine.FieldType));
 
         var evaluateNumeric = typeof(BDHEnhancedControlsPlugin).GetMethod("EvaluateConditionalNumeric", flags);
+        var responseCurve = new SplineFilter { CurveFitting = CurveFitting.Linear };
+        responseCurve.SetControlPoints(new[] { new ControlPoint(0, 0), new ControlPoint(50, 25), new ControlPoint(100, 80) });
+        responseCurve.LoadScaler();
+        var filterSetting = new ConditionalValue { DefaultValue = 123, DefaultBoolean = true, AutoUpdateEnabled = true };
+        var filterBlock = new ConditionBlock { Kind = ConditionBlockKind.Filter, ResponseCurve = responseCurve };
+        var filterChild = new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 500, FixedBoolean = true };
+        filterBlock.Children.Add(filterChild);
+        filterSetting.Blocks.Add(filterBlock);
+        var filterEffectiveValue = typeof(ConditionBlock).GetField("EffectiveValue", flags);
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", filterSetting }) == 250 &&
+            (int)filterEffectiveValue.GetValue(filterChild) == 500 && (int)filterEffectiveValue.GetValue(filterBlock) == 250,
+            "The response filter did not transform the child's numeric return value.");
+        var evaluateBoolean = typeof(BDHEnhancedControlsPlugin).GetMethod("EvaluateConditionalBoolean", flags);
+        filterBlock.BooleanThreshold = 0.75;
+        Require((bool)evaluateBoolean.Invoke(plugin, new object[] { "Haptics", filterSetting }),
+            "A filtered boolean output above the threshold should be true.");
+        filterBlock.BooleanThreshold = 0.8;
+        Require((bool)evaluateBoolean.Invoke(plugin, new object[] { "Haptics", filterSetting }),
+            "A filtered boolean output exactly at the threshold should be true.");
+        filterBlock.BooleanThreshold = 0.85;
+        Require(!(bool)evaluateBoolean.Invoke(plugin, new object[] { "Haptics", filterSetting }),
+            "A filtered boolean output below the threshold should be false.");
+        filterChild.FixedBoolean = false;
+        Require(!(bool)evaluateBoolean.Invoke(plugin, new object[] { "Haptics", filterSetting }),
+            "A false boolean child should use zero as the curve input.");
+        var emptyFilter = new ConditionBlock { Kind = ConditionBlockKind.Filter, ResponseCurve = responseCurve };
+        filterSetting.Blocks.Insert(0, emptyFilter);
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", filterSetting }) == 250,
+            "An empty filter should not prevent later siblings from returning a value.");
+        filterSetting.Blocks.RemoveAt(0);
+        var outerFilter = new ConditionBlock { Kind = ConditionBlockKind.Filter, ResponseCurve = responseCurve };
+        outerFilter.Children.Add(filterBlock);
+        filterSetting.Blocks.Clear();
+        filterSetting.Blocks.Add(outerFilter);
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", filterSetting }) == 125 &&
+            (int)filterEffectiveValue.GetValue(filterBlock) == 250 && (int)filterEffectiveValue.GetValue(outerFilter) == 125,
+            "Nested filters did not compose their response curves in order.");
+        filterSetting.Blocks.Clear();
+        filterSetting.Blocks.Add(filterBlock);
+        var invalidCurve = new InvalidResponseCurve();
+        var invalidFilter = new ConditionBlock { Kind = ConditionBlockKind.Filter, ResponseCurve = invalidCurve };
+        var invalidChild = new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 500 };
+        invalidFilter.Children.Add(invalidChild);
+        var fallbackSetting = new ConditionalValue { AutoUpdateEnabled = true };
+        fallbackSetting.Blocks.Add(invalidFilter);
+        fallbackSetting.Blocks.Add(new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 111 });
+        foreach (bool throws in new[] { false, true })
+        {
+            invalidCurve.Throws = throws;
+            Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", fallbackSetting }) == 111 &&
+                filterEffectiveValue.GetValue(invalidFilter) == null && filterEffectiveValue.GetValue(invalidChild) == null,
+                "An invalid response curve must allow the next block and clear its child value.");
+        }
+        var filterJson = JsonConvert.SerializeObject(filterSetting);
+        var restoredFilterSetting = JsonConvert.DeserializeObject<ConditionalValue>(filterJson);
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", restoredFilterSetting }) == 250 &&
+            restoredFilterSetting.Blocks[0].BooleanThreshold == 0.85,
+            "The response curve and threshold did not survive profile serialization.");
+        var cloneBlock = typeof(BDHEnhancedControlsPlugin).GetMethod("CloneConditionBlock", BindingFlags.Static | BindingFlags.NonPublic);
+        var filterCopy = (ConditionBlock)cloneBlock.Invoke(null, new object[] { filterBlock });
+        Require(!ReferenceEquals(filterCopy.ResponseCurve, filterBlock.ResponseCurve) &&
+            filterCopy.BooleanThreshold == filterBlock.BooleanThreshold &&
+            Math.Abs(filterCopy.ResponseCurve.GetOutput(0.5) - 0.25) < 0.0001,
+            "Duplicating a filter did not make an independent copy of its response curve.");
         var emptyFormulaPlugin = new BDHEnhancedControlsPlugin();
         var emptyFormulaSetting = new ConditionalValue { DefaultValue = 123, DefaultBoolean = true, AutoUpdateEnabled = true };
         var emptyFormulaLeaf = new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, ReturnMode = ReturnValueMode.Formula };
@@ -228,7 +304,6 @@ internal static class Program
             FixedValue = 888,
             FixedBoolean = true
         });
-        var evaluateBoolean = typeof(BDHEnhancedControlsPlugin).GetMethod("EvaluateConditionalBoolean", flags);
         var emptyEffectiveValue = typeof(ConditionBlock).GetField("EffectiveValue", flags);
         foreach (var expression in new[]
         {
