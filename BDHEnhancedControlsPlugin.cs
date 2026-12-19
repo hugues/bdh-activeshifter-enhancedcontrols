@@ -45,7 +45,7 @@ namespace User.BDHEnhancedControls
         private static readonly object ConditionAddButtonTag = new object();
         private static readonly Dictionary<string, ConditionBlockDragPayload> ConditionBlockDragPayloads =
             new Dictionary<string, ConditionBlockDragPayload>();
-        private const string PluginVersion = "0.8.1";
+        private const string PluginVersion = "0.8.1.3";
         private const string CompatibleVersionPattern = "0.5";
         private const string GitHubApiUrl = "https://api.github.com/repos/hugues/bdh-activeshifter-enhancedcontrols";
         private const string GitHubRepoUrl = "https://github.com/hugues/bdh-activeshifter-enhancedcontrols";
@@ -437,12 +437,7 @@ namespace User.BDHEnhancedControls
             tabs.Items.Add(new SHTabItem
             {
                 Header = SLoc.GetValue("BDHEnhancedControls_SettingsTab", "Settings"),
-                Content = new ScrollViewer
-                {
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    Content = content
-                }
+                Content = CreateSettingsScrollViewer(content)
             });
             tabs.Items.Add(new SHTabItem
             {
@@ -495,6 +490,24 @@ namespace User.BDHEnhancedControls
             };
             tabs.Unloaded += (sender, args) => refreshTimer.Stop();
             return tabs;
+        }
+
+        private static ScrollViewer CreateSettingsScrollViewer(Panel content)
+        {
+            var scroll = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto
+            };
+            var viewportContent = new Grid
+            {
+                MinWidth = content.MinWidth + content.Margin.Left + content.Margin.Right
+            };
+            viewportContent.SetBinding(FrameworkElement.WidthProperty,
+                new Binding(nameof(ScrollViewer.ViewportWidth)) { Source = scroll });
+            viewportContent.Children.Add(content);
+            scroll.Content = viewportContent;
+            return scroll;
         }
 
         private Panel CreatePropertiesPanel(PluginManager pluginManager, List<Action<DeviceSettings>> refreshValues)
@@ -1933,11 +1946,16 @@ namespace User.BDHEnhancedControls
             {
                 Orientation = Orientation.Horizontal,
                 Visibility = Visibility.Collapsed,
-                VerticalAlignment = VerticalAlignment.Center
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Background = new SolidColorBrush(Color.FromRgb(46, 46, 46))
             };
             var rename = new SHButtonChromeless
             {
                 Content = new SHMaterialIconContentControl { Kind = PackIconMaterialKind.PencilOutline, IconSize = 14 },
+                Width = 24,
+                Height = 28,
+                Padding = new Thickness(0),
                 ToolTip = SLoc.GetValue("BDHEnhancedControls_Rename", "Rename")
             };
             rename.Click += (sender, args) => beginRename();
@@ -1954,6 +1972,9 @@ namespace User.BDHEnhancedControls
             var duplicate = new SHButtonChromeless
             {
                 Content = new SHMaterialIconContentControl { Kind = PackIconMaterialKind.ContentDuplicate, IconSize = 14 },
+                Width = 24,
+                Height = 28,
+                Padding = new Thickness(0),
                 ToolTip = SLoc.GetValue("BDHEnhancedControls_Duplicate", "Duplicate")
             };
             duplicate.Click += (sender, args) =>
@@ -1972,6 +1993,9 @@ namespace User.BDHEnhancedControls
             var delete = new SHButtonChromeless
             {
                 Content = new SHMaterialIconContentControl { Kind = PackIconMaterialKind.DeleteOutline, IconSize = 14 },
+                Width = 24,
+                Height = 28,
+                Padding = new Thickness(0),
                 ToolTip = SLoc.GetValue("BDHEnhancedControls_Delete", "Delete")
             };
             delete.Click += (sender, args) =>
@@ -1991,7 +2015,7 @@ namespace User.BDHEnhancedControls
             actions.Children.Add(rename);
             actions.Children.Add(duplicate);
             actions.Children.Add(delete);
-            Grid.SetColumn(actions, 2);
+            Grid.SetColumn(actions, 1);
             title.Children.Add(actions);
 
             var returnValueLabel = new TextBlock

@@ -260,7 +260,7 @@ try {
         throw 'A short title must occupy only its actual text width, leaving a separate empty area.'
     }
     $gapPoint = $titleSpace.TranslatePoint(
-        (New-Object System.Windows.Point(($titleSpace.ActualWidth - 10), ($titleSpace.ActualHeight / 2))), $groupTitle)
+        (New-Object System.Windows.Point(($titleText.ActualWidth + 10), ($titleSpace.ActualHeight / 2))), $groupTitle)
     $gapHit = [System.Windows.Media.VisualTreeHelper]::HitTest($groupTitle, $gapPoint)
     if ($null -eq $gapHit -or -not [object]::ReferenceEquals($gapHit.VisualHit, $titleSpace)) {
         throw 'A click in the free space after a short title must target the empty title area.'
@@ -269,8 +269,26 @@ try {
     $titleText.Text = 'A very long conditional block title that should use the entire available title area without covering the buttons'
     $titleText.InvalidateMeasure()
     $groupTitle.InvalidateMeasure()
+    $mouseLeave = New-Object System.Windows.Input.MouseEventArgs([System.Windows.Input.Mouse]::PrimaryDevice, 0)
+    $mouseLeave.RoutedEvent = [System.Windows.UIElement]::MouseLeaveEvent
+    $groupTitle.RaiseEvent($mouseLeave)
+    $groupTitle.Measure((New-Object System.Windows.Size([double]::PositiveInfinity, [double]::PositiveInfinity)))
+    $widthWithoutActions = $groupTitle.DesiredSize.Width
+    $groupTitle.RaiseEvent($mouseEnter)
+    $groupTitle.Measure((New-Object System.Windows.Size([double]::PositiveInfinity, [double]::PositiveInfinity)))
+    if ($groupTitle.DesiredSize.Width -ne $widthWithoutActions -or
+        [System.Windows.Controls.Grid]::GetColumn($groupActions) -ne 1 -or
+        $groupActions.HorizontalAlignment -ne [System.Windows.HorizontalAlignment]::Right) {
+        throw 'Showing title actions must not increase the desired width of a long title.'
+    }
     $groupTitle.Measure((New-Object System.Windows.Size(500, [double]::PositiveInfinity)))
     $groupTitle.Arrange((New-Object System.Windows.Rect(0, 0, 500, $groupTitle.DesiredSize.Height)))
+    $actionsPosition = $groupActions.TranslatePoint((New-Object System.Windows.Point(0, 0)), $groupTitle)
+    $spacePosition = $titleSpace.TranslatePoint((New-Object System.Windows.Point(0, 0)), $groupTitle)
+    if ($actionsPosition.X -lt $spacePosition.X -or
+        $actionsPosition.X + $groupActions.ActualWidth -gt $spacePosition.X + $titleSpace.ActualWidth + 0.1) {
+        throw 'Title actions must stay within the title area.'
+    }
     if ($titleText.ActualWidth -lt $titleSpace.ActualWidth - 12 -or
         $titleText.ActualWidth -gt $titleSpace.ActualWidth) {
         throw "A long title must consume its available space (text=$($titleText.ActualWidth), space=$($titleSpace.ActualWidth), column=$($groupTitle.ColumnDefinitions[1].ActualWidth))."
@@ -1012,6 +1030,40 @@ if (-not $boolReturn.FixedBoolean -or -not $boolReturnFixed.IsChecked -or
     $boolReturn.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed') -or
     $boolReturn.ReturnFormula.Expression -ne 'true') {
     throw 'Switching a boolean return back to fixed mode must preserve both values.'
+}
+
+$scrollContent = New-Object System.Windows.Controls.StackPanel
+$scrollContent.MinWidth = 600
+$scrollContent.Margin = New-Object System.Windows.Thickness(24)
+$scrollContent.Children.Add($parent) | Out-Null
+$titleText.Text = 'A very long conditional block title that should not increase the width of the entire settings page'
+$createScrollViewer = $pluginType.GetMethod('CreateSettingsScrollViewer', [Reflection.BindingFlags]'Static,NonPublic')
+$settingsScroll = $createScrollViewer.Invoke($null, [object[]]@($scrollContent.PSObject.BaseObject))
+$settingsScroll.Width = 800
+$settingsScroll.Height = 500
+$scrollSourceParameters = New-Object System.Windows.Interop.HwndSourceParameters('ConditionEditorScrollTests')
+$scrollSourceParameters.Width = 900
+$scrollSourceParameters.Height = 600
+$scrollSource = New-Object System.Windows.Interop.HwndSource($scrollSourceParameters)
+$scrollSource.RootVisual = $settingsScroll
+try {
+    $settingsScroll.UpdateLayout()
+    $groupTitle.RaiseEvent($mouseEnter)
+    $settingsScroll.UpdateLayout()
+    if ($settingsScroll.ComputedHorizontalScrollBarVisibility -ne [System.Windows.Visibility]::Collapsed -or
+        $settingsScroll.ExtentWidth -gt $settingsScroll.ViewportWidth + 0.1) {
+        throw "A long hovered title must not create horizontal overflow (extent=$($settingsScroll.ExtentWidth), viewport=$($settingsScroll.ViewportWidth))."
+    }
+    $settingsScroll.Width = 500
+    $settingsScroll.UpdateLayout()
+    if ($settingsScroll.ComputedHorizontalScrollBarVisibility -ne [System.Windows.Visibility]::Visible -or
+        $settingsScroll.ExtentWidth -le $settingsScroll.ViewportWidth) {
+        throw 'A window narrower than the settings minimum must retain horizontal scrolling.'
+    }
+}
+finally {
+    $scrollSource.RootVisual = $null
+    $scrollSource.Dispose()
 }
 
 Write-Output 'Condition block editor tests passed.'
