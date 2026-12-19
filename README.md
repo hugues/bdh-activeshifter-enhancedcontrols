@@ -108,7 +108,8 @@ The installer filename and GitHub tag must match the project's release metadata 
 
 ### Tests and troubleshooting
 
-PowerShell test scripts are available in `tests\`. Run the relevant script from the project directory after changing the corresponding behavior.
+Run all tests from the project directory with `powershell -NoProfile -ExecutionPolicy Bypass -File .\run-tests.ps1`.
+For a nonstandard SimHub installation, add `-SimHubPath "C:\path\to\SimHub"`. Individual PowerShell test scripts are available in `tests\`.
 
 If the build fails:
 
