@@ -199,6 +199,10 @@ if ($null -eq $groupValueLabel -or $groupValueLabel.Text -ne '' -or $groupValueB
     $groupValueBox.Background.Color.R -le $groupCard.Background.Color.R) {
     throw 'Each block must show an initially empty, lighter value box immediately before its expand button.'
 }
+if ($groupValueLabel.TextAlignment -ne [System.Windows.TextAlignment]::Center -or
+    $groupValueLabel.VerticalAlignment -ne [System.Windows.VerticalAlignment]::Center) {
+    throw 'The value text must be centered horizontally and vertically.'
+}
 if (-not $group.IsExpanded -or $groupFormulaRow.Visibility -ne [System.Windows.Visibility]::Visible -or
     $groupZone.Visibility -ne [System.Windows.Visibility]::Visible -or
     $expandButton.Content.Kind.ToString() -ne 'ChevronDown') {
@@ -231,6 +235,17 @@ try {
 
     $groupTitle.Measure((New-Object System.Windows.Size(500, [double]::PositiveInfinity)))
     $groupTitle.Arrange((New-Object System.Windows.Rect(0, 0, 500, $groupTitle.DesiredSize.Height)))
+    $groupValueLabel.Text = '345'
+    $groupValueLabel.InvalidateMeasure()
+    $groupTitle.InvalidateMeasure()
+    $groupTitle.Measure((New-Object System.Windows.Size(500, [double]::PositiveInfinity)))
+    $groupTitle.Arrange((New-Object System.Windows.Rect(0, 0, 500, $groupTitle.DesiredSize.Height)))
+    $valuePosition = $groupValueLabel.TranslatePoint((New-Object System.Windows.Point(0, 0)), $groupValueBox)
+    if ($groupValueLabel.ActualWidth -le 0 -or $groupValueLabel.ActualHeight -le 0 -or
+        [Math]::Abs($valuePosition.X + $groupValueLabel.ActualWidth / 2 - $groupValueBox.ActualWidth / 2) -gt 1 -or
+        [Math]::Abs($valuePosition.Y + $groupValueLabel.ActualHeight / 2 - $groupValueBox.ActualHeight / 2) -gt 1) {
+        throw 'The value text must be laid out in the center of its box.'
+    }
     $frenchResources = [xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Languages\User.BDHEnhancedControls.fr.resx') -Raw -Encoding UTF8)
     $frenchDisabled = ($frenchResources.root.data | Where-Object { $_.name -eq 'BDHEnhancedControls_Disabled' }).value
     $groupValueLabel.Text = $frenchDisabled

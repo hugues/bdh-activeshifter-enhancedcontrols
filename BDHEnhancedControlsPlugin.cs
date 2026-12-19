@@ -1998,7 +1998,7 @@ namespace User.BDHEnhancedControls
             {
                 Text = FormatConditionReturnValue(block.EffectiveValue),
                 FontSize = 12,
-                TextAlignment = TextAlignment.Right,
+                TextAlignment = TextAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center
             };
