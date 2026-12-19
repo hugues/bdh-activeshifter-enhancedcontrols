@@ -140,7 +140,7 @@ namespace User.BDHEnhancedControls
 
         public override void SetProfileDefaults(BdhNativeProfile profile)
         {
-            profile.Values = CaptureValues();
+            profile.Values = JObject.FromObject(new DynamicSettings().Values);
         }
     }
 }

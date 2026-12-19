@@ -102,4 +102,19 @@ $toggle.RaiseEvent($event)
 if ($state.Values['Haptics'].DefaultBoolean -or $toggle.IsEnabled) {
     throw 'The haptics value toggle must not change the fallback in dynamic mode.'
 }
+$conditionBlockType = $assembly.GetType('User.BDHEnhancedControls.ConditionBlock', $true)
+$defaultBlock = [Newtonsoft.Json.JsonConvert]::DeserializeObject('{}', $conditionBlockType)
+$savedExpandedBlock = [Newtonsoft.Json.JsonConvert]::DeserializeObject('{"IsExpanded":true}', $conditionBlockType)
+$savedCollapsedBlock = [Newtonsoft.Json.JsonConvert]::DeserializeObject('{"IsExpanded":false}', $conditionBlockType)
+if ($defaultBlock.IsExpanded -or -not $savedExpandedBlock.IsExpanded -or $savedCollapsedBlock.IsExpanded) {
+    throw 'Condition blocks must default to collapsed while preserving explicitly saved expansion states.'
+}
+$legacySetting = $state.Values['Grinding Strength']
+$legacyConditionType = $assembly.GetType('User.BDHEnhancedControls.Condition', $true)
+$legacySetting.Conditions.Add([Activator]::CreateInstance($legacyConditionType))
+$legacySetting.MigrateLegacyConditions()
+if ($legacySetting.Blocks.Count -ne 1 -or $legacySetting.Blocks[0].IsExpanded -or
+    $legacySetting.Blocks[0].Children[0].IsExpanded) {
+    throw 'Migrated conditional and return-value blocks must default to collapsed.'
+}
 Write-Output 'Expanded state tests passed.'

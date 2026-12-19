@@ -28,11 +28,13 @@ $read = [Linq.Expressions.Expression]::Lambda(
     $readType, [Linq.Expressions.Expression]::Constant([object]0, [object]),
     [Linq.Expressions.ParameterExpression[]]@($parameter)).Compile()
 $application = New-Object System.Windows.Application
+$application.ShutdownMode = [System.Windows.ShutdownMode]::OnExplicitShutdown
 $theme = New-Object System.Windows.ResourceDictionary
 $theme.Source = New-Object Uri('pack://application:,,,/SimHub.Plugins;component/Themes/Generic.xaml')
 $application.Resources.MergedDictionaries.Add($theme)
 $accentBrush = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Colors]::DarkCyan)
-$application.Resources['AccentColorBrush'] = $accentBrush
+$application.Resources['AccentColorBrush'] = $accentBrush.PSObject.BaseObject
+$application.Resources['BlackColor'] = [System.Windows.Media.Colors]::Black
 $plugin = [Activator]::CreateInstance($pluginType)
 $createSectionHeading = $pluginType.GetMethod('CreateSectionHeading', [Reflection.BindingFlags]'Static,NonPublic')
 $sectionHeading = $createSectionHeading.Invoke($null, [object[]]@('Grinding Strength'))
@@ -80,16 +82,18 @@ $list = $rootZone.Child
 $actions = $section.Children[2]
 $addReturn = $toolbar.Children[0]
 $addConditional = $toolbar.Children[1]
+$addFilter = $toolbar.Children[2]
 if ($list.GetType().Name -ne 'StackPanel' -or
     $addReturn.GetType().Name -ne 'SHButtonSecondary' -or
-    $addConditional.GetType().Name -ne 'SHButtonSecondary') {
+    $addConditional.GetType().Name -ne 'SHButtonSecondary' -or
+    $addFilter.GetType().Name -ne 'SHButtonSecondary' -or $toolbar.GetType().Name -ne 'WrapPanel') {
     throw 'The block editor must use the shared panel and SimHub add buttons.'
 }
 if ($toolbar.HorizontalAlignment -ne [System.Windows.HorizontalAlignment]::Right) {
     throw 'The Add buttons must be aligned on the right of the editor.'
 }
-if ($addReturn.Height -ne $addConditional.Height -or $addReturn.Height -ne 30) {
-    throw 'The Add return value and Add conditional block buttons must have the same fixed height.'
+if ($addReturn.Height -ne $addConditional.Height -or $addReturn.Height -ne $addFilter.Height -or $addReturn.Height -ne 30) {
+    throw 'All Add buttons must have the same fixed height.'
 }
 function Assert-ActionLayout($row, $button, $label, $control) {
     if ($null -eq $button -or $null -eq $label -or $null -eq $control -or
@@ -129,16 +133,21 @@ if (-not $hapticsSetting.DefaultBoolean) { throw 'The haptics fallback checkbox 
 $hapticsFallback.IsChecked = $false
 if ($hapticsSetting.DefaultBoolean) { throw 'The haptics fallback checkbox did not clear its setting.' }
 function Click-Button($button) {
-    $button.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Button]::ClickEvent)))
+    try {
+        $button.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Button]::ClickEvent)))
+    }
+    catch {
+        throw $_.Exception.ToString()
+    }
 }
 
 $setting = $pluginType.GetField('_dynamicSettings', $flags).GetValue($plugin).Values['Grinding Strength']
-$addButtons = @($addReturn, $addConditional)
+$addButtons = @($addReturn, $addConditional, $addFilter)
 $blockKind = $assembly.GetType('User.BDHEnhancedControls.ConditionBlockKind', $true)
 $returnMode = $assembly.GetType('User.BDHEnhancedControls.ReturnValueMode', $true)
-if ($addButtons.Count -ne 2 -or $addButtons[0].Content -notmatch 'return value' -or
-    $addButtons[1].Content -notmatch 'conditional block') {
-    throw 'The editor toolbar must expose one return-value button and one conditional-block button.'
+if ($addButtons.Count -ne 3 -or $addButtons[0].Content -notmatch 'return value' -or
+    $addButtons[1].Content -notmatch 'conditional block' -or $addButtons[2].Content -notmatch 'filter') {
+    throw 'The editor toolbar must expose return-value, conditional-block and filter buttons.'
 }
 
 Click-Button $addConditional
@@ -185,6 +194,29 @@ if ($groupActions.Visibility -ne [System.Windows.Visibility]::Visible) {
 $titleText = $groupTitle.Children | Where-Object {
     $_ -is [System.Windows.Controls.TextBlock] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 1
 }
+$titleSpace = $groupTitle.Children | Where-Object {
+    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 1
+}
+$expandButton = $groupTitle.Children | Where-Object {
+    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+}
+$groupValueBox = $groupTitle.Children | Where-Object {
+    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+}
+$groupValueLabel = $groupValueBox.Child
+if ($null -eq $groupValueLabel -or $groupValueLabel.Text -ne '' -or $groupValueBox.Width -ne 78 -or
+    $groupValueBox.Background.Color.R -le $groupCard.Background.Color.R) {
+    throw 'Each block must show an initially empty, lighter value box immediately before its expand button.'
+}
+if ($groupValueLabel.TextAlignment -ne [System.Windows.TextAlignment]::Center -or
+    $groupValueLabel.VerticalAlignment -ne [System.Windows.VerticalAlignment]::Center) {
+    throw 'The value text must be centered horizontally and vertically.'
+}
+if (-not $group.IsExpanded -or $groupFormulaRow.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $groupZone.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $expandButton.Content.Kind.ToString() -ne 'ChevronDown') {
+    throw 'A newly added conditional block must be expanded.'
+}
 $nameEditor = $groupTitle.Children | Where-Object { $_ -is [System.Windows.Controls.TextBox] }
 $sourceParameters = New-Object System.Windows.Interop.HwndSourceParameters('ConditionEditorRenameTests')
 $sourceParameters.Width = 800
@@ -192,6 +224,92 @@ $sourceParameters.Height = 600
 $presentationSource = New-Object System.Windows.Interop.HwndSource($sourceParameters)
 $presentationSource.RootVisual = $parent
 try {
+    if ($null -eq $expandButton -or $expandButton.Width -lt 26 -or $expandButton.Height -lt 28 -or
+        $expandButton.Content.IconSize -gt $expandButton.Height -or
+        $expandButton.Content.Kind.ToString() -ne 'ChevronDown') {
+        throw 'A conditional group must display a correctly sized expand button and chevron.'
+    }
+    Click-Button $expandButton
+    if ($group.IsExpanded -or $groupZone.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+        $groupFormulaRow.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+        $expandButton.Content.Kind.ToString() -ne 'ChevronRight') {
+        throw 'The expand button must collapse the children and update its chevron.'
+    }
+    Click-Button $expandButton
+    if (-not $group.IsExpanded -or $groupZone.Visibility -ne [System.Windows.Visibility]::Visible -or
+        $groupFormulaRow.Visibility -ne [System.Windows.Visibility]::Visible -or
+        $expandButton.Content.Kind.ToString() -ne 'ChevronDown') {
+        throw 'The expand button must expand the children and update its chevron.'
+    }
+
+    $groupTitle.Measure((New-Object System.Windows.Size(500, [double]::PositiveInfinity)))
+    $groupTitle.Arrange((New-Object System.Windows.Rect(0, 0, 500, $groupTitle.DesiredSize.Height)))
+    $groupValueLabel.Text = '345'
+    $groupValueLabel.InvalidateMeasure()
+    $groupTitle.InvalidateMeasure()
+    $groupTitle.Measure((New-Object System.Windows.Size(500, [double]::PositiveInfinity)))
+    $groupTitle.Arrange((New-Object System.Windows.Rect(0, 0, 500, $groupTitle.DesiredSize.Height)))
+    $valuePosition = $groupValueLabel.TranslatePoint((New-Object System.Windows.Point(0, 0)), $groupValueBox)
+    if ($groupValueLabel.ActualWidth -le 0 -or $groupValueLabel.ActualHeight -le 0 -or
+        [Math]::Abs($valuePosition.X + $groupValueLabel.ActualWidth / 2 - $groupValueBox.ActualWidth / 2) -gt 1 -or
+        [Math]::Abs($valuePosition.Y + $groupValueLabel.ActualHeight / 2 - $groupValueBox.ActualHeight / 2) -gt 1) {
+        throw 'The value text must be laid out in the center of its box.'
+    }
+    $frenchResources = [xml](Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Languages\User.BDHEnhancedControls.fr.resx') -Raw -Encoding UTF8)
+    $frenchDisabled = ($frenchResources.root.data | Where-Object { $_.name -eq 'BDHEnhancedControls_Disabled' }).value
+    $groupValueLabel.Text = $frenchDisabled
+    $groupValueLabel.Measure((New-Object System.Windows.Size([double]::PositiveInfinity, [double]::PositiveInfinity)))
+    if ($groupValueLabel.DesiredSize.Width -gt $groupValueBox.Width - $groupValueBox.Padding.Left - $groupValueBox.Padding.Right -or
+        $groupValueLabel.DesiredSize.Height -gt $groupValueBox.Height - $groupValueBox.Padding.Top - $groupValueBox.Padding.Bottom) {
+        throw 'The value box must fit the complete localized Disabled label.'
+    }
+    $groupValueLabel.Text = ''
+    if ($titleText.HorizontalAlignment -ne [System.Windows.HorizontalAlignment]::Left -or
+        $titleText.ActualWidth -le 0 -or $titleText.ActualWidth -ge $titleSpace.ActualWidth) {
+        throw 'A short title must occupy only its actual text width, leaving a separate empty area.'
+    }
+    $gapPoint = $titleSpace.TranslatePoint(
+        (New-Object System.Windows.Point(($titleSpace.ActualWidth - 10), ($titleSpace.ActualHeight / 2))), $groupTitle)
+    $gapHit = [System.Windows.Media.VisualTreeHelper]::HitTest($groupTitle, $gapPoint)
+    if ($null -eq $gapHit -or -not [object]::ReferenceEquals($gapHit.VisualHit, $titleSpace)) {
+        throw 'A click in the free space after a short title must target the empty title area.'
+    }
+    $shortTitle = $titleText.Text
+    $titleText.Text = 'A very long conditional block title that should use the entire available title area without covering the buttons'
+    $titleText.InvalidateMeasure()
+    $groupTitle.InvalidateMeasure()
+    $groupTitle.Measure((New-Object System.Windows.Size(500, [double]::PositiveInfinity)))
+    $groupTitle.Arrange((New-Object System.Windows.Rect(0, 0, 500, $groupTitle.DesiredSize.Height)))
+    if ($titleText.ActualWidth -lt $titleSpace.ActualWidth - 12 -or
+        $titleText.ActualWidth -gt $titleSpace.ActualWidth) {
+        throw "A long title must consume its available space (text=$($titleText.ActualWidth), space=$($titleSpace.ActualWidth), column=$($groupTitle.ColumnDefinitions[1].ActualWidth))."
+    }
+    $textPoint = $titleText.TranslatePoint(
+        (New-Object System.Windows.Point(($titleText.ActualWidth / 2), ($titleText.ActualHeight / 2))), $groupTitle)
+    $textHit = [System.Windows.Media.VisualTreeHelper]::HitTest($groupTitle, $textPoint)
+    if ($null -eq $textHit -or -not [object]::ReferenceEquals($textHit.VisualHit, $titleText)) {
+        throw 'A click on a long title must target the text, not the empty title area.'
+    }
+    $titleText.Text = $shortTitle
+
+    $spaceDoubleClick = New-Object System.Windows.Input.MouseButtonEventArgs(
+        [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
+    [System.Windows.Input.MouseButtonEventArgs].GetProperty('ClickCount').GetSetMethod($true).Invoke(
+        $spaceDoubleClick, [object[]]@(2)) | Out-Null
+    $spaceDoubleClick.RoutedEvent = [System.Windows.UIElement]::MouseLeftButtonDownEvent
+    $titleSpace.RaiseEvent($spaceDoubleClick)
+    if ($group.IsExpanded -or $groupZone.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+        $groupFormulaRow.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+        $nameEditor.Visibility -ne [System.Windows.Visibility]::Collapsed) {
+        throw 'Double-clicking the empty title space must collapse the group without starting rename.'
+    }
+    $spaceDoubleClick.Handled = $false
+    $titleSpace.RaiseEvent($spaceDoubleClick)
+    if (-not $group.IsExpanded -or $groupZone.Visibility -ne [System.Windows.Visibility]::Visible -or
+        $groupFormulaRow.Visibility -ne [System.Windows.Visibility]::Visible) {
+        throw 'Double-clicking the empty title space again must expand the group.'
+    }
+
     $doubleClick = New-Object System.Windows.Input.MouseButtonEventArgs(
         [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
     [System.Windows.Input.MouseButtonEventArgs].GetProperty('ClickCount').GetSetMethod($true).Invoke(
@@ -225,6 +343,70 @@ finally {
     $presentationSource.RootVisual = $null
     $presentationSource.Dispose()
 }
+$conditionBlockType = $assembly.GetType('User.BDHEnhancedControls.ConditionBlock', $true)
+$collapsedBlock = [Activator]::CreateInstance($conditionBlockType)
+$collapsedBlock.Kind = [Enum]::Parse($blockKind, 'Conditional')
+$collapsedBlock.IsExpanded = $false
+$collapsedChild = [Activator]::CreateInstance($conditionBlockType)
+$collapsedChild.Kind = [Enum]::Parse($blockKind, 'ReturnValue')
+$collapsedBlock.Children.Add($collapsedChild)
+$collapsedSiblingsType = [Collections.Generic.List``1].MakeGenericType($conditionBlockType)
+$collapsedSiblings = [Activator]::CreateInstance($collapsedSiblingsType)
+$collapsedSiblings.Add($collapsedBlock)
+$collapsedPanel = New-Object System.Windows.Controls.StackPanel
+$pluginType.GetMethod('AddConditionBlockEditor', $flags).Invoke($plugin, [object[]]@(
+    $collapsedPanel.PSObject.BaseObject, 'Grinding Strength', $setting, $collapsedSiblings, $collapsedBlock, $false))
+$collapsedRoot = $collapsedPanel.Children[0].Child
+$collapsedTitle = $collapsedRoot.Children[0]
+$collapsedZone = $collapsedRoot.Children[2]
+$collapsedButton = $collapsedTitle.Children | Where-Object {
+    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+}
+if ($collapsedZone.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+    $collapsedRoot.Children[1].Visibility -ne [System.Windows.Visibility]::Collapsed -or
+    $collapsedButton.Content.Kind.ToString() -ne 'ChevronRight') {
+    throw 'A previously collapsed group must restore its collapsed state and chevron.'
+}
+Click-Button $collapsedButton
+if (-not $collapsedBlock.IsExpanded -or $collapsedZone.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $collapsedRoot.Children[1].Visibility -ne [System.Windows.Visibility]::Visible) {
+    throw 'A restored collapsed group must expand when its chevron is clicked.'
+}
+$collapsedLeaf = [Activator]::CreateInstance($conditionBlockType)
+$collapsedLeaf.Kind = [Enum]::Parse($blockKind, 'ReturnValue')
+$collapsedLeaf.IsExpanded = $false
+$conditionBlockType.GetField('EffectiveValue', $flags).SetValue($collapsedLeaf, [int]0)
+$collapsedSiblings.Add($collapsedLeaf)
+$pluginType.GetMethod('AddConditionBlockEditor', $flags).Invoke($plugin, [object[]]@(
+    $collapsedPanel.PSObject.BaseObject, 'Grinding Strength', $setting, $collapsedSiblings, $collapsedLeaf, $false))
+$collapsedLeafRoot = $collapsedPanel.Children[1].Child
+$initialActiveBox = $collapsedLeafRoot.Children[0].Children | Where-Object {
+    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+}
+$initialAccent = $pluginType.GetMethod('GetSimHubAccentBrush', [Reflection.BindingFlags]'Static,NonPublic').Invoke($null, @())
+if ($initialActiveBox.Child.Text -ne '0' -or $initialActiveBox.Background.ToString() -ne $initialAccent.ToString() -or
+    $initialActiveBox.Background.Opacity -ne 0.5) {
+    throw 'A block already holding an effective value must start with an accented value box.'
+}
+$collapsedLeafButton = $collapsedLeafRoot.Children[0].Children | Where-Object {
+    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+}
+if ($collapsedLeafRoot.Children[1].Visibility -ne [System.Windows.Visibility]::Collapsed -or
+    $collapsedLeafButton.Content.Kind.ToString() -ne 'ChevronRight') {
+    throw 'A previously collapsed return-value block must restore its collapsed state.'
+}
+Click-Button $collapsedLeafButton
+if (-not $collapsedLeaf.IsExpanded -or $collapsedLeafRoot.Children[1].Visibility -ne [System.Windows.Visibility]::Visible) {
+    throw 'A restored collapsed return-value block must open when clicked.'
+}
+$returnValueLabels = $pluginType.GetField('_conditionReturnValueLabels', $flags).GetValue($plugin)
+$expansionUpdates = $pluginType.GetField('_conditionExpansionUpdates', $flags).GetValue($plugin)
+$collapsedActions = $collapsedTitle.Children | Where-Object { $_ -is [System.Windows.Controls.StackPanel] }
+Click-Button $collapsedActions.Children[2]
+if ($returnValueLabels.ContainsKey($collapsedBlock) -or $returnValueLabels.ContainsKey($collapsedChild) -or
+    $expansionUpdates.ContainsKey($collapsedBlock) -or $expansionUpdates.ContainsKey($collapsedChild)) {
+    throw 'Deleting a group must release its labels and expansion handlers for the entire subtree.'
+}
 
 $selectBlock = $pluginType.GetMethod('SelectConditionBlock', [Reflection.BindingFlags]'Instance,NonPublic')
 $getAccent = $pluginType.GetMethod('GetSimHubAccentBrush', [Reflection.BindingFlags]'Static,NonPublic')
@@ -237,7 +419,7 @@ if ($groupCard.Background.ToString() -ne $expectedAccent -or $groupCard.Backgrou
     $groupCard.BorderBrush.Opacity -ne $expectedAccentOpacity -or $resolvedAccent.Opacity -ne $expectedAccentOpacity) {
     throw 'The selected block must use the SimHub accent background at 50% opacity without changing the shared accent.'
 }
-foreach ($addButton in @($addReturn, $addConditional)) {
+foreach ($addButton in @($addReturn, $addConditional, $addFilter)) {
     $addMouseDown = New-Object System.Windows.Input.MouseButtonEventArgs(
         [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
     $addMouseDown.RoutedEvent = [System.Windows.Input.Mouse]::PreviewMouseDownEvent
@@ -264,10 +446,10 @@ if (-not [object]::ReferenceEquals($pluginType.GetField('_selectedBlock', $flags
     throw 'Clicking a block must select it and show the accent background.'
 }
 $blockToggle = $groupTitle.Children | Where-Object { $_.GetType().Name -eq 'SHToggleCheckbox' }
-if ([System.Windows.Controls.Grid]::GetColumn($blockToggle) -ne 4) {
+if ([System.Windows.Controls.Grid]::GetColumn($blockToggle) -ne 5) {
     throw 'The block enabled/disabled toggle must be at the far right of the title.'
 }
-if (-not $groupTitle.ColumnDefinitions[4].Width.IsAuto) {
+if (-not $groupTitle.ColumnDefinitions[5].Width.IsAuto) {
     throw 'The block switch column must fit the native toggle rather than clipping it to a fixed width.'
 }
 $blockToggle.Width = 60
@@ -291,8 +473,8 @@ if ($parameterSwitch.ActualWidth -lt 54 -or $parameterSwitch.ActualHeight -lt 28
 $groupTitle.Measure((New-Object System.Windows.Size(500, [double]::PositiveInfinity)))
 $groupTitle.Arrange((New-Object System.Windows.Rect(0, 0, 500, $groupTitle.DesiredSize.Height)))
 if ($blockToggle.ActualWidth -lt 60 -or $blockToggle.ActualHeight -lt 24 -or
-    $groupTitle.ColumnDefinitions[4].ActualWidth -lt 60) {
-    throw "The block switch was clipped during WPF layout (toggle=$($blockToggle.ActualWidth)x$($blockToggle.ActualHeight), column=$($groupTitle.ColumnDefinitions[4].ActualWidth), title=$($groupTitle.DesiredSize))."
+    $groupTitle.ColumnDefinitions[5].ActualWidth -lt 60) {
+    throw "The block switch was clipped during WPF layout (toggle=$($blockToggle.ActualWidth)x$($blockToggle.ActualHeight), column=$($groupTitle.ColumnDefinitions[5].ActualWidth), title=$($groupTitle.DesiredSize))."
 }
 $layoutSource.RootVisual = $null
 $layoutSource.Dispose()
@@ -319,8 +501,9 @@ if ($group.Children.Count -ne 1 -or $group.Children[0].Kind -ne [Enum]::Parse($b
     throw 'Adding a return value to the selected group did not create a leaf.'
 }
 $leaf = $group.Children[0]
-if ($leaf.Children.Count -ne 0 -or $leaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed')) {
-    throw 'Return-value blocks must be fixed by default and cannot contain children.'
+if ($leaf.Children.Count -ne 0 -or $leaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed') -or
+    $leaf.ReturnFormula.Expression -ne '') {
+    throw 'Return-value blocks must start in fixed mode, have an empty formula and contain no children.'
 }
 
 $leafCard = $groupChildren.Children | Where-Object { $_ -is [System.Windows.Controls.Border] } | Select-Object -First 1
@@ -335,10 +518,94 @@ if (-not [object]::ReferenceEquals($pluginType.GetField('_selectedBlock', $flags
 }
 $selectBlock.Invoke($plugin, [object[]]@($setting, $setting.Blocks, $list.PSObject.BaseObject, $group, $groupCard.PSObject.BaseObject))
 $leafRoot = $leafCard.Child
+$leafTitle = $leafRoot.Children[0]
 $leafEditor = $leafRoot.Children[1]
-$leafType = $leafEditor.Children | Where-Object { $_ -is [System.Windows.Controls.ComboBox] }
-if ([System.Windows.Controls.Grid]::GetColumn($leafType) -ne 1) {
-    throw 'The Fixed/Formula selector must be aligned at the right of the return editor.'
+$leafModeButton = $leafEditor.Children | Where-Object { $_.GetType().Name -eq 'SHButtonChromeless' }
+$leafFixedInput = $leafEditor.Children | Where-Object { $_.GetType().Name -eq 'NumericUpDown' }
+foreach ($unboundedValue in @(-500.5, 1500.25)) {
+    $leafFixedInput.Value = $unboundedValue
+    if ([Math]::Abs($leaf.FixedValue - $unboundedValue) -gt 0.0001) {
+        throw 'A fixed return-value input must preserve numbers outside 0-1000 and decimals.'
+    }
+}
+$leafExpandButton = $leafTitle.Children | Where-Object {
+    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+}
+if (-not $leaf.IsExpanded -or $leafEditor.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $leafExpandButton.Content.Kind.ToString() -ne 'ChevronDown') {
+    throw 'A newly added return-value block must be expanded.'
+}
+$leafValueBox = $leafTitle.Children | Where-Object {
+    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+}
+$leafValueLabel = $leafValueBox.Child
+if ($null -eq $leafValueLabel -or $leafValueLabel.Text -ne '' -or $leafValueBox.Width -ne 78) {
+    throw 'An unevaluated return-value block must show an empty value box.'
+}
+$effectiveValueField = $conditionBlockType.GetField('EffectiveValue', $flags)
+$refreshReturnValues = $pluginType.GetMethod('RefreshConditionReturnValueLabels', $flags)
+$effectiveValueField.SetValue($group, [int]345)
+$effectiveValueField.SetValue($leaf, $false)
+$refreshReturnValues.Invoke($plugin, @())
+if ($groupValueLabel.Text -ne '345' -or $leafValueLabel.Text -ne 'Disabled') {
+    throw 'Effective numeric and boolean return values must be displayed in their block headers.'
+}
+if ($groupValueBox.Background.ToString() -ne $expectedAccent -or $groupValueBox.Background.Opacity -ne 0.5 -or
+    $leafValueBox.Background.ToString() -ne $expectedAccent -or $leafValueBox.Background.Opacity -ne 0.5 -or
+    $resolvedAccent.Opacity -ne $expectedAccentOpacity) {
+    throw 'Active return values, including false, must use the accent at 50% without changing the shared brush.'
+}
+$effectiveValueField.SetValue($group, [int]0)
+$refreshReturnValues.Invoke($plugin, @())
+if ($groupValueLabel.Text -ne '0' -or $groupValueBox.Background.ToString() -ne $expectedAccent -or
+    $groupValueBox.Background.Opacity -ne 0.5) {
+    throw 'A zero return value must remain visibly active.'
+}
+$effectiveValueField.SetValue($leaf, $true)
+$refreshReturnValues.Invoke($plugin, @())
+if ($leafValueLabel.Text -ne 'Enabled') {
+    throw 'A true effective return value must be displayed as Enabled.'
+}
+$effectiveValueField.SetValue($group, $null)
+$effectiveValueField.SetValue($leaf, $null)
+$refreshReturnValues.Invoke($plugin, @())
+if ($groupValueLabel.Text -ne '' -or $leafValueLabel.Text -ne '') {
+    throw 'Stale return-value labels must clear when no effective value exists.'
+}
+if ($groupValueBox.Background.Color.R -le 46 -or $leafValueBox.Background.Color.R -le 46 -or
+    $groupValueBox.Background.Opacity -ne 1 -or $leafValueBox.Background.Opacity -ne 1) {
+    throw 'Cleared return values must restore the lighter inactive background.'
+}
+$leafTitleSpace = $leafTitle.Children | Where-Object {
+    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 1
+}
+Click-Button $leafExpandButton
+if ($leaf.IsExpanded -or $leafEditor.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+    $leafExpandButton.Content.Kind.ToString() -ne 'ChevronRight') {
+    throw 'A return-value block must collapse its editor when its chevron is clicked.'
+}
+$leafSpaceDoubleClick = New-Object System.Windows.Input.MouseButtonEventArgs(
+    [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
+[System.Windows.Input.MouseButtonEventArgs].GetProperty('ClickCount').GetSetMethod($true).Invoke(
+    $leafSpaceDoubleClick, [object[]]@(2)) | Out-Null
+$leafSpaceDoubleClick.RoutedEvent = [System.Windows.UIElement]::MouseLeftButtonDownEvent
+$leafTitleSpace.RaiseEvent($leafSpaceDoubleClick)
+if (-not $leaf.IsExpanded -or $leafEditor.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $leaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed')) {
+    throw 'Double-clicking the empty title space must reopen a fixed return without changing its mode.'
+}
+if ([System.Windows.Controls.Grid]::GetColumn($leafModeButton) -ne 1 -or
+    $leafModeButton.Content.Kind.ToString() -ne 'FunctionVariant') {
+    throw 'The return editor must show the fx mode button on the right.'
+}
+Click-Button $leafModeButton
+if ($leaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Formula') -or $leaf.ReturnFormula.Expression -ne '') {
+    throw 'Switching a new return to formula mode must keep its default formula empty.'
+}
+Click-Button $leafModeButton
+if ($leaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed') -or
+    [Math]::Abs($leaf.FixedValue - 1500.25) -gt 0.0001 -or [Math]::Abs($leafFixedInput.Value - 1500.25) -gt 0.0001) {
+    throw 'Switching back to fixed mode must preserve the unbounded decimal value.'
 }
 Click-Button $addReturn
 if ($group.Children.Count -ne 2) {
@@ -350,9 +617,10 @@ $secondLeafCard = $groupChildren.Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and [object]::ReferenceEquals($_.Tag, $secondLeaf)
 } | Select-Object -First 1
 $secondLeafEditor = $secondLeafCard.Child.Children[1]
-$secondType = $secondLeafEditor.Children | Where-Object { $_ -is [System.Windows.Controls.ComboBox] }
-$secondType.SelectedIndex = [int]([Enum]::Parse($returnMode, 'Formula'))
-if ($secondLeaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Formula')) {
+$secondModeButton = $secondLeafEditor.Children | Where-Object { $_.GetType().Name -eq 'SHButtonChromeless' }
+Click-Button $secondModeButton
+if ($secondLeaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Formula') -or
+    $secondModeButton.Content.Kind.ToString() -ne 'Numeric' -or $secondLeaf.ReturnFormula.Expression -ne '') {
     throw 'Selecting formula mode did not update the return leaf.'
 }
 $secondFormula = $secondLeafEditor.Children | Where-Object { $_ -is [System.Windows.Controls.Grid] } |
@@ -361,6 +629,36 @@ $secondFormula.Expression = [Activator]::CreateInstance($expressionType,
     [object[]]@('[Gear] * 100', [Enum]::Parse($interpreterType, 'NCalc')))
 if ($secondLeaf.ReturnFormula.Expression -ne '[Gear] * 100') {
     throw 'Editing a return-value formula did not update the model.'
+}
+Click-Button $secondModeButton
+if ($secondLeaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed') -or
+    $secondModeButton.Content.Kind.ToString() -ne 'FunctionVariant') {
+    throw 'The 123 button must restore fixed-value mode.'
+}
+Click-Button $secondModeButton
+if ($secondLeaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Formula') -or
+    $secondLeaf.ReturnFormula.Expression -ne '[Gear] * 100') {
+    throw 'Switching modes must preserve the return formula.'
+}
+$secondFormula.Expression = [Activator]::CreateInstance($expressionType,
+    [object[]]@('return 42;', [Enum]::Parse($interpreterType, 'Javascript')))
+if ($secondLeaf.ReturnFormula.Interpreter -ne [Enum]::Parse($interpreterType, 'Javascript')) {
+    throw 'Return-value formulas must continue to support JavaScript.'
+}
+$secondFormula.Expression = [Activator]::CreateInstance($expressionType,
+    [object[]]@('[Gear] * 100', [Enum]::Parse($interpreterType, 'NCalc')))
+$secondLeafButton = $secondLeafCard.Child.Children[0].Children | Where-Object {
+    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+}
+Click-Button $secondLeafButton
+if ($secondLeafEditor.Visibility -ne [System.Windows.Visibility]::Collapsed) {
+    throw 'A formula return-value editor must be hidden when collapsed.'
+}
+Click-Button $secondLeafButton
+if ($secondLeafEditor.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $secondLeaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Formula') -or
+    $secondFormula.Visibility -ne [System.Windows.Visibility]::Visible) {
+    throw 'Reopening a formula return-value block must preserve its formula mode.'
 }
 $leafTitle = $leafRoot.Children[0]
 $leafToggle = $leafTitle.Children | Where-Object { $_.GetType().Name -eq 'SHToggleCheckbox' }
@@ -375,8 +673,8 @@ $leafToggle.IsChecked = $true
 if ($secondLeafCard.Opacity -ge 1) {
     throw 'Re-enabling a return-value block must gray following siblings again.'
 }
-if (@($secondLeafEditor.Children | Where-Object { $_ -is [System.Windows.Controls.ComboBox] }).Count -ne 1) {
-    throw 'Return-value formulas must not show a NCalc/JavaScript selector.'
+if (@($secondLeafEditor.Children | Where-Object { $_ -is [System.Windows.Controls.ComboBox] }).Count -ne 0) {
+    throw 'Return-value modes must use the fx/123 button rather than a combo box.'
 }
 
 $pluginType.GetMethod('ClearConditionBlockSelection', [Reflection.BindingFlags]'Instance,NonPublic').Invoke($plugin, @())
@@ -455,9 +753,15 @@ if ($group.Children.Count -ne 4 -or $group.Children[3].Kind -ne [Enum]::Parse($b
 }
 
 $selectBlock.Invoke($plugin, [object[]]@($setting, $setting.Blocks, $list, $group, $groupCard))
+$setBlockExpanded = $pluginType.GetMethod('SetConditionBlockExpanded', $flags)
+$setBlockExpanded.Invoke($plugin, [object[]]@($group, $false, $false))
+$setBlockExpanded.Invoke($plugin, [object[]]@($leaf, $false, $false))
+$parameterExpander.IsExpanded = $false
 Click-Button $addConditional
 if ($group.Children.Count -ne 5 -or
-    $group.Children[4].Kind -ne [Enum]::Parse($blockKind, 'Conditional')) {
+    $group.Children[4].Kind -ne [Enum]::Parse($blockKind, 'Conditional') -or
+    -not $group.IsExpanded -or -not $group.Children[4].IsExpanded -or
+    -not $parameterExpander.IsExpanded -or $leaf.IsExpanded) {
     throw 'Adding a conditional block to a selected group did not create a nested group.'
 }
 $nestedGroup = $group.Children[4]
@@ -466,10 +770,15 @@ if ($nestedCard.Opacity -ge 1) {
     throw 'A conditional sibling after a return-value block must be grayed.'
 }
 $selectBlock.Invoke($plugin, [object[]]@($setting, $group.Children, $groupChildren, $nestedGroup, $nestedCard.PSObject.BaseObject))
+$setBlockExpanded.Invoke($plugin, [object[]]@($group, $false, $false))
+$setBlockExpanded.Invoke($plugin, [object[]]@($nestedGroup, $false, $false))
+$parameterExpander.IsExpanded = $false
 Click-Button $addReturn
 if ($nestedGroup.Children.Count -ne 1 -or
-    $nestedGroup.Children[0].Kind -ne [Enum]::Parse($blockKind, 'ReturnValue')) {
-    throw 'A nested conditional group could not receive its own return-value leaf.'
+    $nestedGroup.Children[0].Kind -ne [Enum]::Parse($blockKind, 'ReturnValue') -or
+    -not $group.IsExpanded -or -not $nestedGroup.IsExpanded -or
+    -not $nestedGroup.Children[0].IsExpanded -or -not $parameterExpander.IsExpanded -or $leaf.IsExpanded) {
+    throw 'Adding a nested return must expand the new block and every ancestor without opening sibling branches.'
 }
 $nestedLeafCard = $nestedGroup.Children[0]
 $nestedLeafVisual = $nestedCard.Child.Children[2].Child.Children | Where-Object {
@@ -478,6 +787,73 @@ $nestedLeafVisual = $nestedCard.Child.Children[2].Child.Children | Where-Object 
 if ($null -eq $nestedLeafVisual -or $nestedCard.Opacity * $nestedLeafVisual.Opacity -ge 1) {
     throw 'Descendants of a grayed conditional sibling must also appear grayed.'
 }
+
+function Assert-BlockExpansion($block, $card, [bool]$expanded) {
+    $root = $card.Child
+    $button = $root.Children[0].Children | Where-Object {
+        $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+    }
+    $expectedVisibility = if ($expanded) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
+    $expectedChevron = if ($expanded) { 'ChevronDown' } else { 'ChevronRight' }
+    if ($block.IsExpanded -ne $expanded -or $button.Content.Kind.ToString() -ne $expectedChevron -or
+        $root.Children[1].Visibility -ne $expectedVisibility) {
+        throw "Expansion state, chevron or content did not match for block '$($block.Name)'."
+    }
+    if ($block.Kind -eq [Enum]::Parse($blockKind, 'Conditional')) {
+        $zone = $root.Children[2]
+        if ($zone.Visibility -ne $expectedVisibility) {
+            throw "Child zone did not match the expansion state for '$($block.Name)'."
+        }
+        foreach ($child in $block.Children) {
+            $childCard = $zone.Child.Children | Where-Object { [object]::ReferenceEquals($_.Tag, $child) }
+            if ($null -eq $childCard) { throw 'A nested block card was not found.' }
+            Assert-BlockExpansion $child $childCard $expanded
+        }
+    }
+}
+
+$previousChildStates = @($group.Children | ForEach-Object { $_.IsExpanded })
+$previousNestedLeafState = $nestedGroup.Children[0].IsExpanded
+Click-Button $expandButton
+if ($group.IsExpanded -or ($group.Children | ForEach-Object { $_.IsExpanded }) -join ',' -ne ($previousChildStates -join ',') -or
+    $nestedGroup.Children[0].IsExpanded -ne $previousNestedLeafState) {
+    throw 'A normal collapse must not change the expansion states of descendants.'
+}
+Click-Button $expandButton
+if (-not $group.IsExpanded -or ($group.Children | ForEach-Object { $_.IsExpanded }) -join ',' -ne ($previousChildStates -join ',')) {
+    throw 'A normal expand must preserve the previous descendant expansion states.'
+}
+
+$unrelatedBlock = [Activator]::CreateInstance($conditionBlockType)
+$unrelatedBlock.IsExpanded = $true
+$otherSetting.Blocks.Add($unrelatedBlock)
+$toggleExpansion = $pluginType.GetMethod('ToggleConditionBlockExpanded', $flags)
+$toggleExpansion.Invoke($plugin, [object[]]@($group, [System.Windows.Input.ModifierKeys]::Control))
+Assert-BlockExpansion $group $groupCard $false
+if (-not $unrelatedBlock.IsExpanded) {
+    throw 'Ctrl-clicking one group must not change blocks in another parameter.'
+}
+$toggleExpansion.Invoke($plugin, [object[]]@($group, [System.Windows.Input.ModifierKeys]::Control))
+Assert-BlockExpansion $group $groupCard $true
+$toggleExpansion.Invoke($plugin, [object[]]@($nestedGroup, [System.Windows.Input.ModifierKeys]::Control))
+Assert-BlockExpansion $nestedGroup $nestedCard $false
+if (-not $group.IsExpanded -or -not $leaf.IsExpanded) {
+    throw 'Ctrl-clicking a nested group must not change its parent or siblings.'
+}
+$toggleExpansion.Invoke($plugin, [object[]]@($nestedGroup,
+    ([System.Windows.Input.ModifierKeys]::Control -bor [System.Windows.Input.ModifierKeys]::Shift)))
+Assert-BlockExpansion $nestedGroup $nestedCard $true
+$propagateParameter = $pluginType.GetMethod('PropagateParameterBlockExpansion', $flags)
+$propagateParameter.Invoke($plugin, [object[]]@($setting, $false, [System.Windows.Input.ModifierKeys]::None))
+Assert-BlockExpansion $group $groupCard $true
+$propagateParameter.Invoke($plugin, [object[]]@($setting, $false, [System.Windows.Input.ModifierKeys]::Control))
+Assert-BlockExpansion $group $groupCard $false
+if (-not $unrelatedBlock.IsExpanded) {
+    throw 'Ctrl-clicking a parameter must not change blocks in another parameter.'
+}
+$propagateParameter.Invoke($plugin, [object[]]@($setting, $true, [System.Windows.Input.ModifierKeys]::Control))
+Assert-BlockExpansion $group $groupCard $true
+
 $groupPayload = [Activator]::CreateInstance($payloadType,
     [object[]]@($group, $setting.Blocks, $list.PSObject.BaseObject, $groupCard.PSObject.BaseObject, $setting))
 $rejectedCycle = $moveTo.Invoke($plugin, [object[]]@($groupPayload, $setting, $groupChildren,
@@ -615,6 +991,315 @@ try {
 finally {
     $clearDropMarker.Invoke($plugin, @())
     $releasePayload.Invoke($null, [object[]]@($token))
+}
+
+$filterPlugin = [Activator]::CreateInstance($pluginType)
+$filterParent = New-Object System.Windows.Controls.StackPanel
+$filterBindings = New-Object System.Windows.Controls.StackPanel
+$filterRefresh = [Activator]::CreateInstance($refreshType)
+$pluginType.GetMethod('AddDynamicEditor', $flags).Invoke($filterPlugin, [object[]]@(
+    $filterParent.PSObject.BaseObject, 'Retention Strength', 'Retention Strength', $false, $read, $true,
+    $filterRefresh, $filterBindings.PSObject.BaseObject)) | Out-Null
+$filterSection = $filterParent.Children[0].Child.Children[1].Children[0].Children[0].Child
+$filterToolbar = $filterSection.Children[0]
+$filterList = $filterSection.Children[1].Child
+$filterSetting = $pluginType.GetField('_dynamicSettings', $flags).GetValue($filterPlugin).Values['Retention Strength']
+if ($null -eq [System.Windows.Application]::Current -or
+    $null -eq [System.Windows.Application]::Current.TryFindResource('AccentColorBrush') -or
+    $null -eq [System.Windows.Application]::Current.TryFindResource('BlackColor')) {
+    throw 'The SimHub spline test requires an active WPF application and its accent and foreground resources.'
+}
+Click-Button $filterToolbar.Children[2]
+if ($filterSetting.Blocks.Count -ne 1 -or $filterSetting.Blocks[0].Kind -ne [Enum]::Parse($blockKind, 'Filter')) {
+    throw 'The Add filter button must create a filter block.'
+}
+$filterBlock = $filterSetting.Blocks[0]
+$filterCard = $filterList.Children[0]
+$filterRoot = $filterCard.Child
+$filterArea = $filterRoot.Children[1]
+$filterContent = $filterArea.Children[0]
+$curvePreview = $filterContent.Children[0]
+$boundsRow = $filterContent.Children[1]
+$filterChildren = $filterRoot.Children[2].Child
+$hasConditions = $pluginType.GetMethod('HasConditions', [Reflection.BindingFlags]'Static,NonPublic')
+if (-not $filterBlock.IsExpanded -or $curvePreview.GetType().FullName -ne
+    'SimHub.Plugins.GenericResponseFilters.SplineResponseCurve' -or
+    $null -eq $filterBlock.ResponseCurve -or
+    [object]::ReferenceEquals($curvePreview.Filter, $filterBlock.ResponseCurve) -or
+    $filterContent.Children.Count -ne 2 -or $hasConditions.Invoke($null, [object[]]@($filterSetting))) {
+    throw 'A numeric filter must use an independent native spline editor without a boolean threshold.'
+}
+$boundNames = @('MinInput', 'MaxInput', 'MinOutput', 'MaxOutput')
+$boundDefaults = @(0, 1000, 0, 1000)
+if ($boundsRow.ColumnDefinitions.Count -ne 4 -or $boundsRow.Children.Count -ne 4) {
+    throw 'The filter must show four bounds on one row beneath its curve.'
+}
+for ($index = 0; $index -lt $boundNames.Count; $index++) {
+    $cell = $boundsRow.Children[$index]
+    $row = $cell.Children[1]
+    $numericBound = $row.Children | Where-Object { $_.GetType().Name -eq 'NumericUpDown' }
+    $formulaBound = $row.Children | Where-Object { $formulaType.IsInstanceOfType($_) }
+    $modeButton = $row.Children | Where-Object { $_.GetType().Name -eq 'SHButtonChromeless' }
+    if ([System.Windows.Controls.Grid]::GetColumn($cell) -ne $index -or
+        [System.Windows.Automation.AutomationProperties]::GetAutomationId($cell) -ne $boundNames[$index] -or
+        $numericBound.Value -ne $boundDefaults[$index] -or $null -eq $formulaBound -or $null -eq $modeButton -or
+        $numericBound.Visibility -ne [System.Windows.Visibility]::Visible -or
+        $formulaBound.Visibility -ne [System.Windows.Visibility]::Collapsed) {
+        throw "Filter bound $($boundNames[$index]) is missing, misplaced or has the wrong default."
+    }
+}
+$minInputRow = $boundsRow.Children[0].Children[1]
+$minInputNumeric = $minInputRow.Children | Where-Object { $_.GetType().Name -eq 'NumericUpDown' }
+$minInputFormula = $minInputRow.Children | Where-Object { $formulaType.IsInstanceOfType($_) }
+$minInputMode = $minInputRow.Children | Where-Object { $_.GetType().Name -eq 'SHButtonChromeless' }
+$minInputNumeric.Value = 125.5
+if ([Math]::Abs($filterBlock.MinInput.Value - 125.5) -gt 0.0001) {
+    throw 'Editing a numeric filter bound must update its model.'
+}
+Click-Button $minInputMode
+if ($filterBlock.MinInput.Mode -ne [Enum]::Parse($returnMode, 'Formula') -or
+    $minInputFormula.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $minInputNumeric.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+    $filterBlock.MinInput.Formula.Expression -ne '125.5') {
+    throw 'Switching a bound to NCalc must start with the previous numeric value.'
+}
+$minInputFormula.Expression = [Activator]::CreateInstance($expressionType,
+    [object[]]@('50 + 75', [Enum]::Parse($interpreterType, 'NCalc')))
+if ($filterBlock.MinInput.Formula.Expression -ne '50 + 75') {
+    throw 'Editing an NCalc bound must update its model.'
+}
+$minInputFormula.Expression.Expression = '100 + 25'
+if ($filterBlock.MinInput.Formula.Expression -ne '100 + 25') {
+    throw 'In-place edits to an NCalc bound must update its model.'
+}
+$minInputFormula.Expression.Interpreter = [Enum]::Parse($interpreterType, 'Javascript')
+if ($filterBlock.MinInput.Formula.Interpreter -ne [Enum]::Parse($interpreterType, 'NCalc') -or
+    $minInputFormula.Expression.Interpreter -ne [Enum]::Parse($interpreterType, 'NCalc')) {
+    throw 'Filter-bound formulas must remain in NCalc mode.'
+}
+Click-Button $minInputMode
+if ($filterBlock.MinInput.Mode -ne [Enum]::Parse($returnMode, 'Fixed') -or
+    $minInputNumeric.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $minInputNumeric.Value -ne 125.5) {
+    throw 'Switching back to numeric mode must preserve the previous numeric value.'
+}
+Click-Button $minInputMode
+if ($filterBlock.MinInput.Formula.Expression -ne '100 + 25') {
+    throw 'Switching back to formula mode must preserve the previous formula.'
+}
+for ($index = 1; $index -lt $boundNames.Count; $index++) {
+    $boundName = $boundNames[$index]
+    $row = $boundsRow.Children[$index].Children[1]
+    $numericBound = $row.Children | Where-Object { $_.GetType().Name -eq 'NumericUpDown' }
+    $formulaBound = $row.Children | Where-Object { $formulaType.IsInstanceOfType($_) }
+    $modeButton = $row.Children | Where-Object { $_.GetType().Name -eq 'SHButtonChromeless' }
+    $numericBound.Value = 200 + $index
+    if ($filterBlock.$boundName.Value -ne 200 + $index) {
+        throw "Editing numeric bound $boundName did not update its model."
+    }
+    Click-Button $modeButton
+    $formulaBound.Expression = [Activator]::CreateInstance($expressionType,
+        [object[]]@("100 + $index", [Enum]::Parse($interpreterType, 'NCalc')))
+    if ($filterBlock.$boundName.Mode -ne [Enum]::Parse($returnMode, 'Formula') -or
+        $filterBlock.$boundName.Formula.Expression -ne "100 + $index") {
+        throw "Editing formula bound $boundName did not update its model."
+    }
+}
+$boundsSourceParameters = New-Object System.Windows.Interop.HwndSourceParameters('FilterBoundsLayoutTests')
+$boundsSourceParameters.Width = 800
+$boundsSourceParameters.Height = 600
+$boundsSource = New-Object System.Windows.Interop.HwndSource($boundsSourceParameters)
+$boundsSource.RootVisual = $filterParent
+try {
+    foreach ($layoutWidth in @(400, 560)) {
+        $boundsRow.Measure((New-Object System.Windows.Size($layoutWidth, [double]::PositiveInfinity)))
+        $boundsRow.Arrange((New-Object System.Windows.Rect(0, 0, $layoutWidth, $boundsRow.DesiredSize.Height)))
+        $previousRight = 0
+        foreach ($cell in $boundsRow.Children) {
+            $position = $cell.TranslatePoint((New-Object System.Windows.Point(0, 0)), $boundsRow)
+            $row = $cell.Children[1]
+            $visibleEditor = $row.Children | Where-Object {
+                ($_.GetType().Name -eq 'NumericUpDown' -or $formulaType.IsInstanceOfType($_)) -and
+                $_.Visibility -eq [System.Windows.Visibility]::Visible
+            }
+            $modeButton = $row.Children | Where-Object { $_.GetType().Name -eq 'SHButtonChromeless' }
+            $editorPosition = $visibleEditor.TranslatePoint((New-Object System.Windows.Point(0, 0)), $row)
+            $buttonPosition = $modeButton.TranslatePoint((New-Object System.Windows.Point(0, 0)), $row)
+            if ($cell.ActualWidth -le 0 -or $position.X -lt $previousRight - 0.1 -or
+                $position.X + $cell.ActualWidth -gt $boundsRow.ActualWidth + 0.1 -or
+                $visibleEditor.ActualWidth -le 0 -or $editorPosition.X + $visibleEditor.ActualWidth -gt $buttonPosition.X + 0.1 -or
+                $buttonPosition.X + $modeButton.ActualWidth -gt $row.ActualWidth + 0.1) {
+                throw "The four filter bounds must fit without overlapping on one row at width $layoutWidth."
+            }
+            $previousRight = $position.X + $cell.ActualWidth
+        }
+    }
+}
+finally {
+    $boundsSource.RootVisual = $null
+    $boundsSource.Dispose()
+}
+$previousCurve = $filterBlock.ResponseCurve
+$curvePreview.Filter.ControlPointsEx[1].Y = 10
+if ([Math]::Abs($filterBlock.ResponseCurve.GetOutput([double]0.2) - 0.1) -gt 0.0001 -or
+    [Math]::Abs($previousCurve.GetOutput([double]0.2) - 0.2) -gt 0.0001 -or
+    [object]::ReferenceEquals($filterBlock.ResponseCurve, $curvePreview.Filter)) {
+    throw 'Editing a curve must atomically replace the evaluated model with an independent copy.'
+}
+$nativeEditorType = $simhub.GetType('SimHub.Plugins.GenericResponseFilters.SplineResponseCurveEditor', $true)
+$nativeEditor = [Activator]::CreateInstance($nativeEditorType, [object[]]@($curvePreview.Filter))
+$nativeEditor.EditedFilter.ControlPointsEx[2].Y = 20
+$nativeSave = $nativeEditorType.GetMethod('SaveButton_Click', [Reflection.BindingFlags]'Instance,NonPublic')
+$saveArgs = New-Object System.Windows.RoutedEventArgs
+$nativeSave.Invoke($nativeEditor, [object[]]@($null, $saveArgs.PSObject.BaseObject))
+if ([Math]::Abs($filterBlock.ResponseCurve.GetOutput([double]0.4) - 0.2) -gt 0.0001 -or
+    [object]::ReferenceEquals($filterBlock.ResponseCurve, $curvePreview.Filter)) {
+    throw 'Saving the native curve editor must update the independently evaluated filter.'
+}
+$cancelEditor = [Activator]::CreateInstance($nativeEditorType, [object[]]@($curvePreview.Filter))
+$cancelEditor.EditedFilter.ControlPointsEx[2].Y = 70
+$nativeCancel = $nativeEditorType.GetMethod('CancelButton_Click', [Reflection.BindingFlags]'Instance,NonPublic')
+$nativeCancel.Invoke($cancelEditor, [object[]]@($null, $saveArgs.PSObject.BaseObject))
+if ([Math]::Abs($filterBlock.ResponseCurve.GetOutput([double]0.4) - 0.2) -gt 0.0001) {
+    throw 'Cancelling the native curve editor must leave the evaluated filter unchanged.'
+}
+$curvePreview.Filter.ControlPointsEx[2].Y = 5
+if ([Math]::Abs($filterBlock.ResponseCurve.GetOutput([double]0.4) - 0.05) -gt 0.0001) {
+    throw 'A non-monotonic response curve must remain usable in the native editor.'
+}
+$curvePreview.Filter.ControlPointsEx[2].Y = 20
+$selectBlock.Invoke($filterPlugin, [object[]]@($filterSetting, $filterSetting.Blocks, $filterList,
+    $filterBlock, $filterCard))
+Click-Button $filterToolbar.Children[0]
+if ($filterBlock.Children.Count -ne 1 -or
+    $filterBlock.Children[0].Kind -ne [Enum]::Parse($blockKind, 'ReturnValue') -or
+    -not [object]::ReferenceEquals($filterChildren.Children[0].Tag, $filterBlock.Children[0]) -or
+    -not $hasConditions.Invoke($null, [object[]]@($filterSetting))) {
+    throw 'A selected filter must accept return-value children.'
+}
+Click-Button $filterToolbar.Children[2]
+if ($filterBlock.Children.Count -ne 2 -or
+    $filterBlock.Children[1].Kind -ne [Enum]::Parse($blockKind, 'Filter')) {
+    throw 'A selected filter must accept nested filter blocks.'
+}
+$containsChildren = $pluginType.GetMethod('IsConditionDropInsideChildren', $flags)
+if (-not $containsChildren.Invoke($filterPlugin, [object[]]@($filterChildren.Children[0], $filterBlock))) {
+    throw 'A filter must route drag events to its children like a conditional group.'
+}
+$filterToggle = $pluginType.GetMethod('ToggleConditionBlockExpanded', $flags)
+$filterToggle.Invoke($filterPlugin, [object[]]@($filterBlock, [System.Windows.Input.ModifierKeys]::Control))
+if ($filterBlock.IsExpanded -or $filterBlock.Children[0].IsExpanded -or
+    $filterArea.Visibility -ne [System.Windows.Visibility]::Collapsed) {
+    throw 'Ctrl-clicking a filter must collapse its curve and child blocks.'
+}
+$filterToggle.Invoke($filterPlugin, [object[]]@($filterBlock, [System.Windows.Input.ModifierKeys]::Control))
+$pluginType.GetMethod('ClearConditionBlockSelection', $flags).Invoke($filterPlugin, @())
+Click-Button $filterToolbar.Children[0]
+$filterSourceCard = $filterList.Children[1]
+$filterTargetCard = $filterChildren.Children[0]
+$token = $registerPayload.Invoke($null, [object[]]@($filterSourceCard.DataContext))
+try {
+    $filterDragData = New-Object System.Windows.DataObject
+    $filterDragData.SetData([System.Windows.DataFormats]::StringFormat, $token, $false)
+    $filterDragArgs = $dragConstructor.Invoke([object[]]@($filterDragData.PSObject.BaseObject,
+        [System.Windows.DragDropKeyStates]::LeftMouseButton, [System.Windows.DragDropEffects]::Move,
+        $filterTargetCard.PSObject.BaseObject, $dragPoint.PSObject.BaseObject))
+    $filterDragArgs.RoutedEvent = [System.Windows.DragDrop]::PreviewDragOverEvent
+    $filterTargetCard.RaiseEvent($filterDragArgs)
+    if ($filterDragArgs.Effects -ne [System.Windows.DragDropEffects]::Move -or
+        -not [object]::ReferenceEquals($pluginType.GetField('_conditionInsertionPanel', $flags).GetValue($filterPlugin), $filterChildren)) {
+        throw 'Dragging over a filter child must show the insertion marker inside the filter.'
+    }
+    $filterDropArgs = $dragConstructor.Invoke([object[]]@($filterDragData.PSObject.BaseObject,
+        [System.Windows.DragDropKeyStates]::LeftMouseButton, [System.Windows.DragDropEffects]::Move,
+        $filterTargetCard.PSObject.BaseObject, $dragPoint.PSObject.BaseObject))
+    $filterDropArgs.RoutedEvent = [System.Windows.DragDrop]::PreviewDropEvent
+    $filterTargetCard.RaiseEvent($filterDropArgs)
+    if ($filterDropArgs.Effects -ne [System.Windows.DragDropEffects]::Move -or
+        $filterSetting.Blocks.Count -ne 1 -or $filterBlock.Children.Count -ne 3 -or
+        -not $filterBlock.Children.Contains($filterSourceCard.Tag)) {
+        throw 'A root block must be movable into a filter using the normal nested drop behavior.'
+    }
+}
+finally {
+    $clearDropMarker.Invoke($filterPlugin, @())
+    $releasePayload.Invoke($null, [object[]]@($token))
+}
+$filterActions = $filterRoot.Children[0].Children | Where-Object { $_ -is [System.Windows.Controls.StackPanel] }
+Click-Button $filterActions.Children[1]
+$filterCopy = $filterSetting.Blocks[1]
+if ($filterCopy.Kind -ne [Enum]::Parse($blockKind, 'Filter') -or
+    $filterCopy.Children.Count -ne $filterBlock.Children.Count -or
+    [object]::ReferenceEquals($filterCopy.ResponseCurve, $filterBlock.ResponseCurve) -or
+    [object]::ReferenceEquals($filterCopy.MinInput, $filterBlock.MinInput) -or
+    $filterCopy.MinInput.Formula.Expression -ne '100 + 25' -or
+    $filterCopy.MaxOutput.Formula.Expression -ne '100 + 3' -or
+    [Math]::Abs($filterCopy.ResponseCurve.GetOutput([double]0.4) - 0.2) -gt 0.0001) {
+    throw 'Duplicating a filter must preserve its subtree and independently copy its curve.'
+}
+
+$boolPlugin = [Activator]::CreateInstance($pluginType)
+$boolParent = New-Object System.Windows.Controls.StackPanel
+$boolBindings = New-Object System.Windows.Controls.StackPanel
+$boolRefresh = [Activator]::CreateInstance($refreshType)
+$pluginType.GetMethod('AddDynamicEditor', $flags).Invoke($boolPlugin, [object[]]@(
+    $boolParent.PSObject.BaseObject, 'Haptics', 'Haptics', $true, $read, $true,
+    $boolRefresh, $boolBindings.PSObject.BaseObject)) | Out-Null
+$boolSection = $boolParent.Children[0].Child.Children[1].Children[0].Children[0].Child
+$boolToolbar = $boolSection.Children[0]
+$boolSetting = $pluginType.GetField('_dynamicSettings', $flags).GetValue($boolPlugin).Values['Haptics']
+Click-Button $boolToolbar.Children[2]
+$boolFilter = $boolSetting.Blocks[0]
+$boolFilterContent = $boolSection.Children[1].Child.Children[0].Child.Children[1].Children[0]
+$boolBoundsRow = $boolFilterContent.Children[1]
+$thresholdInput = $boolFilterContent.Children[2].Children | Where-Object { $_.GetType().Name -eq 'NumericUpDown' }
+if ($boolBoundsRow.Children.Count -ne 4 -or $boolFilter.MinInput.Value -ne 0 -or
+    $boolFilter.MaxInput.Value -ne 1 -or $boolFilter.MinOutput.Value -ne 0 -or
+    $boolFilter.MaxOutput.Value -ne 1) {
+    throw 'A boolean filter must default to input and output bounds of 0 to 1.'
+}
+if ($null -eq $thresholdInput -or $thresholdInput.Value -ne 50 -or $boolFilter.BooleanThreshold -ne 0.5) {
+    throw 'A boolean filter must expose its default 50 percent activation threshold.'
+}
+$thresholdInput.Value = 65
+if ([Math]::Abs($boolFilter.BooleanThreshold - 0.65) -gt 0.0001) {
+    throw 'Editing the boolean threshold must update the filter model.'
+}
+$thresholdInput.Value = 0
+if ($boolFilter.BooleanThreshold -ne 0) {
+    throw 'The boolean activation threshold must accept 0 percent.'
+}
+$thresholdInput.Value = 100
+if ($boolFilter.BooleanThreshold -ne 1) {
+    throw 'The boolean activation threshold must accept 100 percent.'
+}
+$boolList = $boolSection.Children[1].Child
+$boolFilterCard = $boolList.Children[0]
+$selectBlock.Invoke($boolPlugin, [object[]]@($boolSetting, $boolSetting.Blocks, $boolList, $boolFilter, $boolFilterCard))
+Click-Button $boolToolbar.Children[0]
+$boolReturn = $boolFilter.Children[0]
+$boolReturnCard = $boolFilterCard.Child.Children[2].Child.Children[0]
+$boolReturnEditor = $boolReturnCard.Child.Children[1]
+$boolReturnFixed = $boolReturnEditor.Children | Where-Object { $_ -is [System.Windows.Controls.CheckBox] }
+$boolReturnMode = $boolReturnEditor.Children | Where-Object { $_.GetType().Name -eq 'SHButtonChromeless' }
+$boolReturnFormula = $boolReturnEditor.Children | Where-Object { $_ -is [System.Windows.Controls.Grid] } |
+    ForEach-Object { $_.Children | Where-Object { $formulaType.IsInstanceOfType($_) } } | Select-Object -First 1
+if ($null -eq $boolReturnFixed -or $boolReturnMode.Content.Kind.ToString() -ne 'FunctionVariant') {
+    throw 'A boolean return must use a fixed checkbox with the same fx button.'
+}
+$boolReturnFixed.IsChecked = $true
+Click-Button $boolReturnMode
+if (-not $boolReturn.FixedBoolean -or $boolReturn.ReturnMode -ne [Enum]::Parse($returnMode, 'Formula') -or
+    $boolReturnMode.Content.Kind.ToString() -ne 'Numeric' -or $boolReturnMode.ToolTip -ne 'Use fixed value') {
+    throw 'Switching a boolean return to formula mode must preserve its fixed value.'
+}
+$boolReturnFormula.Expression = [Activator]::CreateInstance($expressionType,
+    [object[]]@('true', [Enum]::Parse($interpreterType, 'NCalc')))
+Click-Button $boolReturnMode
+if (-not $boolReturn.FixedBoolean -or -not $boolReturnFixed.IsChecked -or
+    $boolReturn.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed') -or
+    $boolReturn.ReturnFormula.Expression -ne 'true') {
+    throw 'Switching a boolean return back to fixed mode must preserve both values.'
 }
 
 Write-Output 'Condition block editor tests passed.'

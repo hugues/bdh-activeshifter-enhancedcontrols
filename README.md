@@ -137,12 +137,29 @@ If the build fails:
 - Uses SimHub's profiles manager to save and restore parameter settings (fallback values, conditions and
   dynamic mode). Input bindings, block order and expansion state are not part of profiles. Select or manage
   profiles at the top of the Settings page; automatic selection follows SimHub's best-match rules.
+    New profiles start with default values and no conditions; duplicating a profile retains its settings.
   Existing JSON profiles in `PluginsData\BDHEnhancedControls\Profiles` are imported once and left untouched.
   Review each imported profile's game and car selections in the manager: the former car model text may not
   be the car ID expected by SimHub, and native automatic-selection rules differ from the previous ones.
   Native profiles are stored in SimHub's common plugin settings.
 
 Each parameter needs at least one condition before dynamic mode can be enabled.
+Dynamic conditions continue to be evaluated while the shifter is disconnected.
+Only one warning is logged per disconnection; it can be logged again after reconnecting.
+Each block header shows its effective return value when executed; an empty field means no value was returned.
+A blank return formula returns `0` for numeric parameters and `false` for Haptics.
+Numeric return values and intermediate filter outputs may be decimal or outside `0-1000`; only the final
+value sent to a numeric parameter is rounded and clamped to `0-1000`.
+Use the fx/123 button to switch return values and filter bounds between fixed values and formulas.
+Filter blocks apply a SimHub response curve to the first value returned by their children. Their minimum and
+maximum input and output bounds correspond to `0` and `1` on the curve; each bound can be a number or an
+NCalc formula. The defaults are `0-1000` for numeric parameters and `0-1` for Haptics. Input values outside
+the configured range are clamped to the curve endpoints; equal input bounds or invalid formulas cause the
+filter to be skipped. For Haptics, `false` and `true` enter as `0` and `1`; the scaled output is enabled
+when it is at or above the configurable threshold (50% by default). A filter without a returning child
+allows the next sibling to run. Profiles containing filter blocks require a plugin version that supports filters.
+Blocks without a saved expansion state start collapsed. Adding a block expands it and its ancestors.
+Ctrl-click an expand button to apply its new state to all descendant blocks.
 For numeric parameters, disabling dynamic mode initially applies the fallback.
 For haptics, disabling dynamic mode instead applies **Off**, without changing
 the fallback. **Toggle Dynamic Haptics** switches dynamic mode; **Toggle
