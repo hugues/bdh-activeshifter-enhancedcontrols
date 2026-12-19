@@ -2419,7 +2419,9 @@ namespace User.BDHEnhancedControls
                     ? SLoc.GetValue("BDHEnhancedControls_Enabled", "Enabled")
                     : SLoc.GetValue("BDHEnhancedControls_Disabled", "Disabled");
             }
-            return value == null ? string.Empty : Convert.ToString(value, CultureInfo.CurrentCulture);
+            return value == null
+                    ? SLoc.GetValue("BDHEnhancedControls_NullValue", "N/A")
+                    : Convert.ToString(value, CultureInfo.CurrentCulture);
         }
 
         private FrameworkElement CreateFilterBoundEditor(string settingName, string boundKey, string label,

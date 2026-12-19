@@ -204,7 +204,7 @@ $groupValueBox = $groupTitle.Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
 }
 $groupValueLabel = $groupValueBox.Child
-if ($null -eq $groupValueLabel -or $groupValueLabel.Text -ne '' -or $groupValueBox.Width -ne 78 -or
+if ($groupValueLabel.Text -ne 'N/A' -or $groupValueBox.Width -ne 78 -or
     $groupValueBox.Background.Color.R -le $groupCard.Background.Color.R) {
     throw 'Each block must show an initially empty, lighter value box immediately before its expand button.'
 }
@@ -557,8 +557,8 @@ $leafValueBox = $leafTitle.Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
 }
 $leafValueLabel = $leafValueBox.Child
-if ($null -eq $leafValueLabel -or $leafValueLabel.Text -ne '' -or $leafValueBox.Width -ne 78) {
-    throw 'An unevaluated return-value block must show an empty value box.'
+if ($leafValueLabel.Text -ne 'N/A' -or $leafValueBox.Width -ne 78) {
+    throw 'An unevaluated return-value block must show a value box with N/A.'
 }
 $effectiveValueField = $conditionBlockType.GetField('EffectiveValue', $flags)
 $refreshReturnValues = $pluginType.GetMethod('RefreshConditionReturnValueLabels', $flags)
@@ -587,7 +587,7 @@ if ($leafValueLabel.Text -ne 'Enabled') {
 $effectiveValueField.SetValue($group, $null)
 $effectiveValueField.SetValue($leaf, $null)
 $refreshReturnValues.Invoke($plugin, @())
-if ($groupValueLabel.Text -ne '' -or $leafValueLabel.Text -ne '') {
+if ($groupValueLabel.Text -ne 'N/A' -or $leafValueLabel.Text -ne 'N/A') {
     throw 'Stale return-value labels must clear when no effective value exists.'
 }
 if ($groupValueBox.Background.Color.R -le 46 -or $leafValueBox.Background.Color.R -le 46 -or
