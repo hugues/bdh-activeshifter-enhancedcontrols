@@ -1,0 +1,755 @@
+{
+  "CarChoices": [],
+  "Values": {
+    "Clutch Biting Point": {
+      "DefaultValue": 800,
+      "DefaultBoolean": false,
+      "Conditions": [],
+      "Blocks": [],
+      "AutoUpdateEnabled": false,
+      "OverrideValue": 900,
+      "OverrideBoolean": null
+    },
+    "Grinding Strength": {
+      "DefaultValue": 296,
+      "DefaultBoolean": false,
+      "Conditions": [
+        {
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "[Gear] != 'N'"
+          },
+          "ValueFormula": {
+            "Expression": "0"
+          }
+        },
+        {
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "floor([Rpms]) == 0"
+          },
+          "ValueFormula": {
+            "Expression": "0"
+          }
+        },
+        {
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "True"
+          },
+          "ValueFormula": {
+            "Expression": "[Rpms] / [MaxRpm] * [BDHEnhancedControlsPlugin.GrindingStrength.Fallback] + 400"
+          }
+        }
+      ],
+      "Blocks": [
+        {
+          "Id": "fd8955303c7a43ebb9f12cbe8620e9b6",
+          "Kind": 0,
+          "Name": "Gear is already selected ? No grinding (likely Game took control of the car…)",
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "[Gear] != 'N'"
+          },
+          "ReturnMode": 0,
+          "FixedValue": 0.0,
+          "FixedBoolean": false,
+          "ReturnFormula": {
+            "Expression": "true"
+          },
+          "Children": [
+            {
+              "Id": "7cb77e39015a450d91662b45d968c755",
+              "Kind": 1,
+              "Name": "Return value",
+              "Enabled": true,
+              "ConditionFormula": {
+                "Expression": ""
+              },
+              "ReturnMode": 1,
+              "FixedValue": 0.0,
+              "FixedBoolean": false,
+              "ReturnFormula": {
+                "Expression": "0"
+              },
+              "Children": []
+            }
+          ]
+        },
+        {
+          "Id": "ec92b43e248d4628acd33a35f350208d",
+          "Kind": 0,
+          "Name": "No RPMs ? No grinding",
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "[Rpms] < 1"
+          },
+          "ReturnMode": 0,
+          "FixedValue": 0.0,
+          "FixedBoolean": false,
+          "ReturnFormula": {
+            "Expression": "true"
+          },
+          "Children": [
+            {
+              "Id": "7f80f1d400224ad19fed7c1c692d383a",
+              "Kind": 1,
+              "Name": "Return value",
+              "Enabled": true,
+              "ConditionFormula": {
+                "Expression": ""
+              },
+              "ReturnMode": 1,
+              "FixedValue": 0.0,
+              "FixedBoolean": false,
+              "ReturnFormula": {
+                "Expression": "0"
+              },
+              "Children": []
+            }
+          ]
+        },
+        {
+          "Id": "6cdfbed650b942c0b4db2e308222ddda",
+          "Kind": 2,
+          "Name": "Grinding based on RPMs value – the higher the GRiNdRR – Fallback value is the lowest Grind level",
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": ""
+          },
+          "ReturnMode": 0,
+          "FixedValue": 0.0,
+          "FixedBoolean": false,
+          "ReturnFormula": {
+            "Expression": ""
+          },
+          "ResponseCurve": {
+            "ControlPoints": [
+              "0;0",
+              "20;20",
+              "40;40",
+              "60;60",
+              "80;80",
+              "100;100"
+            ],
+            "CurveFitting": 0,
+            "TypeName": "SplineFilter"
+          },
+          "MinInput": {
+            "Mode": 0,
+            "Value": 0.0,
+            "Formula": {
+              "Expression": ""
+            }
+          },
+          "MaxInput": {
+            "Mode": 1,
+            "Value": 1000.0,
+            "Formula": {
+              "Expression": "[MaxRpm]"
+            }
+          },
+          "MinOutput": {
+            "Mode": 1,
+            "Value": 401.0,
+            "Formula": {
+              "Expression": "[BDHEnhancedControlsPlugin.GrindingStrength.Fallback]"
+            }
+          },
+          "MaxOutput": {
+            "Mode": 1,
+            "Value": 1000.0,
+            "Formula": {
+              "Expression": "1000"
+            }
+          },
+          "Children": [
+            {
+              "Id": "e586bd5a285541278c456960f52305f1",
+              "Kind": 1,
+              "Name": "Return value",
+              "Enabled": true,
+              "ConditionFormula": {
+                "Expression": ""
+              },
+              "ReturnMode": 1,
+              "FixedValue": 0.0,
+              "FixedBoolean": false,
+              "ReturnFormula": {
+                "Expression": "[Rpms]"
+              },
+              "Children": []
+            }
+          ]
+        }
+      ],
+      "AutoUpdateEnabled": true,
+      "OverrideValue": null,
+      "OverrideBoolean": null
+    },
+    "Retention Strength": {
+      "DefaultValue": 245,
+      "DefaultBoolean": false,
+      "Conditions": [
+        {
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "floor([Rpms])"
+          },
+          "ValueFormula": {
+            "Expression": "0"
+          }
+        },
+        {
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "[MaxEngineTorque] > 0"
+          },
+          "ValueFormula": {
+            "Expression": "[EngineTorque] / [MaxEngineTorque] * [BDHEnhancedControlsPlugin.RetentionStrength.Fallback]"
+          }
+        },
+        {
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "True"
+          },
+          "ValueFormula": {
+            "Expression": "[Rpms] / [MaxRpm] * [BDHEnhancedControlsPlugin.RetentionStrength.Fallback]"
+          }
+        }
+      ],
+      "Blocks": [
+        {
+          "Id": "f38a2227830a459fb638ef87797d9bce",
+          "Kind": 0,
+          "Name": "Engine Off",
+          "Enabled": false,
+          "ConditionFormula": {
+            "Expression": "![EngineStarted]"
+          },
+          "ReturnMode": 0,
+          "FixedValue": 0.0,
+          "FixedBoolean": false,
+          "ReturnFormula": {
+            "Expression": "true"
+          },
+          "Children": [
+            {
+              "Id": "30988a0df4204455824f6e6ca595d15d",
+              "Kind": 1,
+              "Name": "No retention",
+              "Enabled": true,
+              "ConditionFormula": {
+                "Expression": ""
+              },
+              "ReturnMode": 0,
+              "FixedValue": 0.0,
+              "FixedBoolean": false,
+              "ReturnFormula": {
+                "Expression": "0"
+              },
+              "Children": []
+            }
+          ]
+        },
+        {
+          "Id": "1634241f76de42c99a9103f131d9fd20",
+          "Kind": 0,
+          "Name": "Based on Torque (if available)",
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "[MaxEngineTorque] > 0"
+          },
+          "ReturnMode": 0,
+          "FixedValue": 0.0,
+          "FixedBoolean": false,
+          "ReturnFormula": {
+            "Expression": "true"
+          },
+          "Children": [
+            {
+              "Id": "ca1066a2e7124a3c9e6c426a95565ca7",
+              "Kind": 1,
+              "Name": "Return value",
+              "Enabled": true,
+              "ConditionFormula": {
+                "Expression": ""
+              },
+              "ReturnMode": 1,
+              "FixedValue": 0.0,
+              "FixedBoolean": false,
+              "ReturnFormula": {
+                "Expression": "abs([EngineTorque]) / [MaxEngineTorque] * [BDHEnhancedControlsPlugin.RetentionStrength.Fallback]"
+              },
+              "Children": []
+            }
+          ]
+        },
+        {
+          "Id": "6a81ca7a64874b099548e8cff30cb3eb",
+          "Kind": 0,
+          "Name": "Fallback : based on RPMs",
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": ""
+          },
+          "ReturnMode": 0,
+          "FixedValue": 0.0,
+          "FixedBoolean": false,
+          "ReturnFormula": {
+            "Expression": "true"
+          },
+          "Children": [
+            {
+              "Id": "38485126185d40659cc596b982698425",
+              "Kind": 1,
+              "Name": "Return value",
+              "Enabled": true,
+              "ConditionFormula": {
+                "Expression": ""
+              },
+              "ReturnMode": 1,
+              "FixedValue": 0.0,
+              "FixedBoolean": false,
+              "ReturnFormula": {
+                "Expression": "[Rpms] / [MaxRpm] * [BDHEnhancedControlsPlugin.RetentionStrength.Fallback]"
+              },
+              "Children": []
+            }
+          ]
+        }
+      ],
+      "AutoUpdateEnabled": true,
+      "OverrideValue": null,
+      "OverrideBoolean": null
+    },
+    "Unengaged RPM Strength": {
+      "DefaultValue": 100,
+      "DefaultBoolean": false,
+      "Conditions": [
+        {
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "[Gear] != 'N'"
+          },
+          "ValueFormula": {
+            "Expression": "0"
+          }
+        }
+      ],
+      "Blocks": [
+        {
+          "Id": "7c58e9c90e014da5a2a51ac5a873d7b4",
+          "Kind": 0,
+          "Name": "Gear selected in-game – No vibration on Shifter in Neutral",
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "[Gear] != 'N'"
+          },
+          "ReturnMode": 0,
+          "FixedValue": 0.0,
+          "FixedBoolean": false,
+          "ReturnFormula": {
+            "Expression": "true"
+          },
+          "Children": [
+            {
+              "Id": "fc58d97b6158458cb74c9032eb542e0b",
+              "Kind": 1,
+              "Name": "Return value",
+              "Enabled": true,
+              "ConditionFormula": {
+                "Expression": ""
+              },
+              "ReturnMode": 1,
+              "FixedValue": 0.0,
+              "FixedBoolean": false,
+              "ReturnFormula": {
+                "Expression": "0"
+              },
+              "Children": []
+            }
+          ]
+        }
+      ],
+      "AutoUpdateEnabled": true,
+      "OverrideValue": null,
+      "OverrideBoolean": null
+    },
+    "Engaged RPM Strength": {
+      "DefaultValue": 660,
+      "DefaultBoolean": false,
+      "Conditions": [
+        {
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "[Rpms] > [MaxRpm]"
+          },
+          "ValueFormula": {
+            "Expression": "2 * [BDHEnhancedControlsPlugin.EngagedRevolutionsStrength.Fallback]"
+          }
+        },
+        {
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "floor([Rpms])"
+          },
+          "ValueFormula": {
+            "Expression": "([MaxRpm] - [Rpms] * .5) / [MaxRpm] *  [BDHEnhancedControlsPlugin.EngagedRevolutionsStrength.Fallback]"
+          }
+        }
+      ],
+      "Blocks": [
+        {
+          "Id": "eeeb648bfd0c47c1b8d07aa06ea4452b",
+          "Kind": 0,
+          "Name": "Overreving",
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "[Rpms] > [MaxRpm]"
+          },
+          "ReturnMode": 0,
+          "FixedValue": 0.0,
+          "FixedBoolean": false,
+          "ReturnFormula": {
+            "Expression": "true"
+          },
+          "Children": [
+            {
+              "Id": "752d53d32bd849aa983503cb364a55db",
+              "Kind": 2,
+              "Name": "Filter",
+              "Enabled": true,
+              "ConditionFormula": {
+                "Expression": ""
+              },
+              "ReturnMode": 0,
+              "FixedValue": 0.0,
+              "FixedBoolean": false,
+              "ReturnFormula": {
+                "Expression": ""
+              },
+              "ResponseCurve": {
+                "ControlPoints": [
+                  "0;0",
+                  "2.0631067961165;5.66037735849056",
+                  "100;100"
+                ],
+                "CurveFitting": 0,
+                "TypeName": "SplineFilter"
+              },
+              "MinInput": {
+                "Mode": 1,
+                "Value": 0.0,
+                "Formula": {
+                  "Expression": "[MaxRpm]"
+                }
+              },
+              "MaxInput": {
+                "Mode": 1,
+                "Value": 1000.0,
+                "Formula": {
+                  "Expression": "[MaxRpm] * 1.5"
+                }
+              },
+              "MinOutput": {
+                "Mode": 1,
+                "Value": 0.0,
+                "Formula": {
+                  "Expression": "[BDHEnhancedControlsPlugin.EngagedRevolutionsStrength.Fallback]"
+                }
+              },
+              "MaxOutput": {
+                "Mode": 0,
+                "Value": 1000.0,
+                "Formula": {
+                  "Expression": "1000"
+                }
+              },
+              "Children": [
+                {
+                  "Id": "fd6e4e23eae84372b3358034246b5a87",
+                  "Kind": 1,
+                  "Name": "Return value",
+                  "Enabled": true,
+                  "ConditionFormula": {
+                    "Expression": ""
+                  },
+                  "ReturnMode": 1,
+                  "FixedValue": 310.0,
+                  "FixedBoolean": false,
+                  "ReturnFormula": {
+                    "Expression": "[Rpms]"
+                  },
+                  "Children": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Id": "1613e79d7e6045539747cb168797b620",
+          "Kind": 0,
+          "Name": "Normal conditions",
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "[Rpms] > 100"
+          },
+          "ReturnMode": 0,
+          "FixedValue": 0.0,
+          "FixedBoolean": false,
+          "ReturnFormula": {
+            "Expression": "true"
+          },
+          "Children": [
+            {
+              "Id": "25c4875c32564e7486e514eabd7914ef",
+              "Kind": 2,
+              "Name": "Filter",
+              "Enabled": true,
+              "ConditionFormula": {
+                "Expression": ""
+              },
+              "ReturnMode": 0,
+              "FixedValue": 0.0,
+              "FixedBoolean": false,
+              "ReturnFormula": {
+                "Expression": ""
+              },
+              "ResponseCurve": {
+                "ControlPoints": [
+                  "0;100",
+                  "22.2087378640777;65.9149651072629",
+                  "28.0339805825243;27.6298785215818",
+                  "37.9854368932039;19.229775135694",
+                  "100;63.8149392607909"
+                ],
+                "CurveFitting": 0,
+                "TypeName": "SplineFilter"
+              },
+              "MinInput": {
+                "Mode": 0,
+                "Value": 0.0,
+                "Formula": {
+                  "Expression": ""
+                }
+              },
+              "MaxInput": {
+                "Mode": 1,
+                "Value": 1000.0,
+                "Formula": {
+                  "Expression": "[MaxRpm]"
+                }
+              },
+              "MinOutput": {
+                "Mode": 0,
+                "Value": 0.0,
+                "Formula": {
+                  "Expression": ""
+                }
+              },
+              "MaxOutput": {
+                "Mode": 1,
+                "Value": 1000.0,
+                "Formula": {
+                  "Expression": "[BDHEnhancedControlsPlugin.EngagedRevolutionsStrength.Fallback]"
+                }
+              },
+              "Children": [
+                {
+                  "Id": "bc7235f8747849f18641b1bc35635fe4",
+                  "Kind": 1,
+                  "Name": "Return value",
+                  "Enabled": true,
+                  "ConditionFormula": {
+                    "Expression": ""
+                  },
+                  "ReturnMode": 1,
+                  "FixedValue": 310.0,
+                  "FixedBoolean": false,
+                  "ReturnFormula": {
+                    "Expression": "[Rpms]"
+                  },
+                  "Children": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Id": "1a6b8cdc776446838621253a092f628f",
+          "Kind": 1,
+          "Name": "Nothing – Nada – Nought",
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": ""
+          },
+          "ReturnMode": 0,
+          "FixedValue": 0.0,
+          "FixedBoolean": false,
+          "ReturnFormula": {
+            "Expression": ""
+          },
+          "Children": []
+        }
+      ],
+      "AutoUpdateEnabled": true,
+      "OverrideValue": null,
+      "OverrideBoolean": null
+    },
+    "Spring Strength": {
+      "DefaultValue": 0,
+      "DefaultBoolean": false,
+      "Conditions": [],
+      "Blocks": [],
+      "AutoUpdateEnabled": false,
+      "OverrideValue": 800,
+      "OverrideBoolean": null
+    },
+    "Haptics": {
+      "DefaultValue": 0,
+      "DefaultBoolean": true,
+      "Conditions": [
+        {
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "![DataCorePlugin.GameRunning] || [DataCorePlugin.GamePaused]"
+          },
+          "ValueFormula": {
+            "Expression": "False"
+          }
+        },
+        {
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "[InputStatus.ControlMapperPlugin.ClutchDisengaged]"
+          },
+          "ValueFormula": {
+            "Expression": "False"
+          }
+        },
+        {
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "([DataCorePlugin.CurrentGame] == 'ETS2' ||\r\n[DataCorePlugin.CurrentGame] == 'ATS') &&\r\n[Gear] != 'N'"
+          },
+          "ValueFormula": {
+            "Expression": "False"
+          }
+        }
+      ],
+      "Blocks": [
+        {
+          "Id": "d793a355c6fb4f1f819b2e3bd4dbd101",
+          "Kind": 0,
+          "Name": "Game not running / Game paused",
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "![DataCorePlugin.GameRunning] || [DataCorePlugin.GamePaused]"
+          },
+          "ReturnMode": 0,
+          "FixedValue": 0.0,
+          "FixedBoolean": false,
+          "ReturnFormula": {
+            "Expression": "true"
+          },
+          "Children": [
+            {
+              "Id": "c9e4d021245e4a0a921024d764ca2f11",
+              "Kind": 1,
+              "Name": "Return value",
+              "Enabled": true,
+              "ConditionFormula": {
+                "Expression": ""
+              },
+              "ReturnMode": 1,
+              "FixedValue": 0.0,
+              "FixedBoolean": false,
+              "ReturnFormula": {
+                "Expression": "False"
+              },
+              "Children": []
+            }
+          ]
+        },
+        {
+          "Id": "5ac7787a73404c3da9a3858c3eeb992e",
+          "Kind": 0,
+          "Name": "Specific \"ClutchDisengaged\" Control mapper button to detect physical clutch disengagement – whatever the game sets with \"Clutch\"",
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "[InputStatus.ControlMapperPlugin.ClutchDisengaged]"
+          },
+          "ReturnMode": 0,
+          "FixedValue": 0.0,
+          "FixedBoolean": false,
+          "ReturnFormula": {
+            "Expression": "true"
+          },
+          "Children": [
+            {
+              "Id": "dfc2002f68124898b02bfde0eb919c03",
+              "Kind": 1,
+              "Name": "Return value",
+              "Enabled": true,
+              "ConditionFormula": {
+                "Expression": ""
+              },
+              "ReturnMode": 0,
+              "FixedValue": 0.0,
+              "FixedBoolean": false,
+              "ReturnFormula": {
+                "Expression": "False"
+              },
+              "Children": []
+            }
+          ]
+        },
+        {
+          "Id": "4d7b61bfd64b444183fc46bf51170588",
+          "Kind": 0,
+          "Name": "Trucks sims specific – Disable haptics whenever a Gear is selected",
+          "Enabled": true,
+          "ConditionFormula": {
+            "Expression": "([DataCorePlugin.CurrentGame] == 'ETS2' ||\r\n[DataCorePlugin.CurrentGame] == 'ATS') &&\r\n[Gear] != 'N'"
+          },
+          "ReturnMode": 0,
+          "FixedValue": 0.0,
+          "FixedBoolean": false,
+          "ReturnFormula": {
+            "Expression": "true"
+          },
+          "Children": [
+            {
+              "Id": "c99d7ce85b2242268d1dd6d887eeedb3",
+              "Kind": 1,
+              "Name": "Return value",
+              "Enabled": true,
+              "ConditionFormula": {
+                "Expression": ""
+              },
+              "ReturnMode": 1,
+              "FixedValue": 0.0,
+              "FixedBoolean": false,
+              "ReturnFormula": {
+                "Expression": "False"
+              },
+              "Children": []
+            }
+          ]
+        }
+      ],
+      "AutoUpdateEnabled": true,
+      "OverrideValue": null,
+      "OverrideBoolean": null
+    }
+  },
+  "MigrationNeedsReview": false,
+  "LastLoaded": "0001-01-01T00:00:00",
+  "Description": "",
+  "Name": "Default",
+  "ProfileId": "55e51ef9-12c8-4799-a5ff-dadcb1919041",
+  "GameCode": null,
+  "CarChoice": null
+}
