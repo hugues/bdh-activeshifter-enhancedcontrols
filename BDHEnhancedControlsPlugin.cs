@@ -1912,6 +1912,8 @@ namespace User.BDHEnhancedControls
             {
                 block.Enabled = false;
                 if (_conditionReturnSliderUpdates.TryGetValue(block, out Action updateSlider)) updateSlider();
+                if (!HasConditions(setting) && setting.AutoUpdateEnabled)
+                    SetAutoUpdate(PluginManager, settingName, false);
                 RefreshConditionBlockStates(dragContext.SourcePanel, dragContext.SourceSiblings);
             };
             Grid.SetColumn(enabled, 5);
@@ -2065,6 +2067,8 @@ namespace User.BDHEnhancedControls
                 currentSiblings.Remove(block);
                 RemoveConditionBlockEditors(block);
                 currentPanel.Children.Remove(card);
+                if (!HasConditions(setting) && setting.AutoUpdateEnabled)
+                    SetAutoUpdate(PluginManager, settingName, false);
                 RefreshConditionBlockStates(currentPanel, currentSiblings);
                 if (ReferenceEquals(_selectedBlock, block))
                 {

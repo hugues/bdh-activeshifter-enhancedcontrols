@@ -1241,4 +1241,33 @@ finally {
     $scrollSource.Dispose()
 }
 
+$lastPlugin = [Activator]::CreateInstance($pluginType)
+$lastParent = New-Object System.Windows.Controls.StackPanel
+$lastBindings = New-Object System.Windows.Controls.StackPanel
+$lastRefresh = [Activator]::CreateInstance($refreshType)
+$pluginType.GetMethod('AddDynamicEditor', $flags).Invoke($lastPlugin, [object[]]@(
+    $lastParent.PSObject.BaseObject, 'Grinding Strength', 'Grinding Strength', $false, $read, $true,
+    $lastRefresh, $lastBindings.PSObject.BaseObject)) | Out-Null
+$lastSetting = $pluginType.GetField('_dynamicSettings', $flags).GetValue($lastPlugin).Values['Grinding Strength']
+$lastSection = $lastParent.Children[0].Child.Children[1].Children[0].Children[0].Child
+Click-Button $lastSection.Children[0].Children[0]
+$lastCard = $lastSection.Children[1].Child.Children[0]
+$lastTitle = $lastCard.Child.Children[0]
+$lastToggle = $lastTitle.Children | Where-Object { $_.GetType().Name -eq 'SHToggleCheckbox' }
+$lastSetting.AutoUpdateEnabled = $true
+$lastToggle.IsChecked = $false
+if ($lastSetting.AutoUpdateEnabled) {
+    throw 'Disabling the last return must leave dynamic mode.'
+}
+$lastToggle.IsChecked = $true
+$pluginType.GetMethod('SetAutoUpdate', $flags).Invoke($lastPlugin, [object[]]@($null, 'Grinding Strength', $true))
+if (-not $lastSetting.AutoUpdateEnabled) { throw 'Re-enabling a return must allow dynamic mode again.' }
+$lastActions = $lastTitle.Children | Where-Object {
+    $_ -is [System.Windows.Controls.StackPanel] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 1
+}
+Click-Button $lastActions.Children[2]
+if ($lastSetting.AutoUpdateEnabled -or $lastSetting.Blocks.Count -ne 0) {
+    throw 'Deleting the last return must leave dynamic mode.'
+}
+
 Write-Output 'Condition block editor tests passed.'
