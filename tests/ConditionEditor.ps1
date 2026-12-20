@@ -65,6 +65,10 @@ if ($parameterHeader.ColumnDefinitions[3].Width.Value -ne 36 -or
     $parameterHeader.ColumnDefinitions[4].Width.Value -ne 66) {
     throw 'The right-aligned Auto-Update toggle must have its full width available.'
 }
+if ($parameterHeader.ColumnDefinitions[0].Width.Value -ne 3 -or
+    $parameterHeader.ColumnDefinitions[1].Width.Value -ne 1) {
+    throw 'The slider must use one quarter of the flexible parameter header width.'
+}
 $autoUpdatePanel = $parameterHeader.Children | Where-Object {
     $_ -is [System.Windows.Controls.StackPanel] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }

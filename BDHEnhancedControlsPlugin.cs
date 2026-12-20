@@ -1065,8 +1065,8 @@ namespace User.BDHEnhancedControls
             layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var heading = CreateSectionHeading(title);
             var header = new Grid();
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(66) });

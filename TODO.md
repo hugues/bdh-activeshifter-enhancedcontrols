@@ -5,7 +5,7 @@ changements requis pour la 0.8.2
 ## Branche main
 
 ### blocs de paramètres
-[ ] la slide bar dans le titre du bloc de paramêtre est trop grande. il faut réduire sa taille à environ 1/4 de la longueur totale
+[x] la slide bar dans le titre du bloc de paramêtre est trop grande. il faut réduire sa taille à environ 1/4 de la longueur totale
 [ ] la valeur courante du paramètre doit être affichée avec le même format que le bloc de valeur courante des les boites conditionnelles / return value
 [ ] cliquer sur cette boite permet d’ouvrir un éditeur numérique ou une liste enabled/disabled - en mode dynamique, ça change la valeur fallback. en mode manuel, ça change la valeur du paramètre.
 [ ] cette valeur doit être en surbrillance avec la couleur de mise en évidence seulement si elle est retournée par une des formules dynamiques
