@@ -53,7 +53,8 @@ $parameterHeader = $parent.Children[0].Child.Children[0]
 $parameterSeparator = $parameterHeader.Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and $_.Height -eq 1
 }
-if ($null -eq $parameterSeparator -or $parameterSeparator.Visibility -ne [System.Windows.Visibility]::Collapsed) {
+if ($null -eq $parameterSeparator -or $parameterSeparator.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+    $parameterSeparator.Margin.Top -ne 5 -or $parameterSeparator.VerticalAlignment -ne [System.Windows.VerticalAlignment]::Top) {
     throw 'The parameter separator must be hidden when the block is collapsed.'
 }
 $conditionBorder = $details.Children[0].Children[0]
@@ -172,7 +173,8 @@ $groupTitle = $groupRoot.Children[0]
 $groupSeparator = $groupTitle.Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and $_.Height -eq 1
 }
-if ($null -eq $groupSeparator -or $groupSeparator.Visibility -ne [System.Windows.Visibility]::Visible) {
+if ($null -eq $groupSeparator -or $groupSeparator.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $groupSeparator.Margin.Top -ne 5) {
     throw 'An expanded block must show its separator.'
 }
 $groupFormulaRow = $groupRoot.Children[1]
@@ -617,7 +619,8 @@ $leafTitle = $leafRoot.Children[0]
 $leafSeparator = $leafTitle.Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and $_.Height -eq 1
 }
-if ($null -eq $leafSeparator -or $leafSeparator.Visibility -ne [System.Windows.Visibility]::Visible) {
+if ($null -eq $leafSeparator -or $leafSeparator.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $leafSeparator.Margin.Top -ne 5) {
     throw 'An expanded return block must show its separator.'
 }
 $leafEditor = $leafRoot.Children[1]
