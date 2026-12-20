@@ -80,6 +80,8 @@ namespace User.BDHEnhancedControls
             new Dictionary<ConditionBlock, Panel>();
         private readonly Dictionary<ConditionBlock, TextBlock> _conditionReturnValueLabels =
             new Dictionary<ConditionBlock, TextBlock>();
+        private readonly Dictionary<ConditionBlock, Action> _conditionReturnSliderUpdates =
+            new Dictionary<ConditionBlock, Action>();
         private readonly Dictionary<ConditionBlock, Action<bool>> _conditionExpansionUpdates =
             new Dictionary<ConditionBlock, Action<bool>>();
 
@@ -405,6 +407,7 @@ namespace User.BDHEnhancedControls
                     ClearConditionBlockSelection();
                     _blockChildrenPanels.Clear();
                     _conditionReturnValueLabels.Clear();
+                    _conditionReturnSliderUpdates.Clear();
                     _conditionExpansionUpdates.Clear();
                     seenProfileVersion = _profileVersion;
                     content.Children.Clear();
@@ -1838,11 +1841,12 @@ namespace User.BDHEnhancedControls
             var root = new StackPanel();
             var title = new Grid { MinHeight = 28 };
             title.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
-            title.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 72 });
+            title.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star), MinWidth = 72 });
+            title.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             title.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             title.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            title.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) });
             title.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            title.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
 
             var handle = new TextBlock
             {
@@ -1888,7 +1892,7 @@ namespace User.BDHEnhancedControls
                 args.Handled = true;
             };
             handle.PreviewMouseLeftButtonUp += (sender, args) => handle.ReleaseMouseCapture();
-            Grid.SetColumn(handle, 0);
+            Grid.SetColumn(handle, 6);
             title.Children.Add(handle);
 
             card.Opacity = block.Enabled ? 1.0 : 0.48;
@@ -1901,11 +1905,13 @@ namespace User.BDHEnhancedControls
             enabled.Checked += (sender, args) =>
             {
                 block.Enabled = true;
+                if (_conditionReturnSliderUpdates.TryGetValue(block, out Action updateSlider)) updateSlider();
                 RefreshConditionBlockStates(dragContext.SourcePanel, dragContext.SourceSiblings);
             };
             enabled.Unchecked += (sender, args) =>
             {
                 block.Enabled = false;
+                if (_conditionReturnSliderUpdates.TryGetValue(block, out Action updateSlider)) updateSlider();
                 RefreshConditionBlockStates(dragContext.SourcePanel, dragContext.SourceSiblings);
             };
             Grid.SetColumn(enabled, 5);
@@ -2080,8 +2086,51 @@ namespace User.BDHEnhancedControls
             };
             _conditionReturnValueLabels[block] = returnValueLabel;
             UpdateConditionReturnValue(block, returnValueLabel);
-            Grid.SetColumn(returnValueBox, 3);
+            Grid.SetColumn(returnValueBox, 4);
             title.Children.Add(returnValueBox);
+
+            NumericUpDown numericReturnEditor = null;
+            Action updateReturnSlider = null;
+            if (!isBoolean)
+            {
+                bool updatingReturnSlider = false;
+                var returnSlider = new Slider
+                {
+                    Minimum = MinimumSetting,
+                    Maximum = MaximumSetting,
+                    TickFrequency = 1,
+                    IsSnapToTickEnabled = true,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 8, 0),
+                    ToolTip = SLoc.GetValue("BDHEnhancedControls_EffectiveReturnValue", "Effective return value")
+                };
+                returnSlider.ValueChanged += (sender, args) =>
+                {
+                    if (updatingReturnSlider || block.Kind != ConditionBlockKind.ReturnValue ||
+                        block.ReturnMode != ReturnValueMode.Fixed || !block.Enabled) return;
+                    int value = Clamp((int)Math.Round(returnSlider.Value, MidpointRounding.AwayFromZero));
+                    lock (_hapticsLock) { block.FixedValue = value; }
+                    if (numericReturnEditor != null) numericReturnEditor.Value = value;
+                };
+                updateReturnSlider = () =>
+                {
+                    returnSlider.IsEnabled = block.Enabled && block.Kind == ConditionBlockKind.ReturnValue &&
+                        block.ReturnMode == ReturnValueMode.Fixed;
+                    object displayed = block.Kind == ConditionBlockKind.ReturnValue && block.ReturnMode == ReturnValueMode.Fixed
+                        ? (object)block.FixedValue : block.EffectiveValue;
+                    updatingReturnSlider = true;
+                    try
+                    {
+                        returnSlider.Value = TryNumericValue(displayed, out double value)
+                            ? Math.Max(MinimumSetting, Math.Min(MaximumSetting, value)) : MinimumSetting;
+                    }
+                    finally { updatingReturnSlider = false; }
+                };
+                _conditionReturnSliderUpdates[block] = updateReturnSlider;
+                updateReturnSlider();
+                Grid.SetColumn(returnSlider, 2);
+                title.Children.Add(returnSlider);
+            }
 
             Border childrenZone = null;
             Grid formulaArea = null;
@@ -2140,7 +2189,7 @@ namespace User.BDHEnhancedControls
                         args.Handled = true;
                     }
                 };
-                Grid.SetColumn(expandButton, 4);
+                Grid.SetColumn(expandButton, 0);
                 title.Children.Add(expandButton);
             }
 
@@ -2232,9 +2281,11 @@ namespace User.BDHEnhancedControls
                             {
                                 block.FixedValue = Clamp((int)Math.Round(args.NewValue.Value, MidpointRounding.AwayFromZero));
                             }
+                            updateReturnSlider?.Invoke();
                         }
                     };
                     fixedEditor = numeric;
+                    numericReturnEditor = numeric;
                 }
                 Grid.SetColumn(fixedEditor, 0);
                 leafRow.Children.Add(fixedEditor);
@@ -2252,7 +2303,7 @@ namespace User.BDHEnhancedControls
                 leafRow.Children.Add(modeButtons);
                 compactModes = CreateValueModeSelector(setMode, out Action<ReturnValueMode> updateCompactModes);
                 compactModes.Visibility = block.IsExpanded ? Visibility.Collapsed : Visibility.Visible;
-                Grid.SetColumn(compactModes, 2);
+                Grid.SetColumn(compactModes, 3);
                 title.Children.Add(compactModes);
 
                 updateMode = () =>
@@ -2262,6 +2313,7 @@ namespace User.BDHEnhancedControls
                     formulaArea.Visibility = fixedMode ? Visibility.Collapsed : Visibility.Visible;
                     updateButtons(block.ReturnMode);
                     updateCompactModes(block.ReturnMode);
+                    updateReturnSlider?.Invoke();
                 };
                 DependencyPropertyDescriptor.FromProperty(FormulaPickerBase.ExpressionProperty, typeof(FormulaPicker))
                     .AddValueChanged(formula, (sender, args) =>
@@ -2429,6 +2481,7 @@ namespace User.BDHEnhancedControls
             foreach (var entry in _conditionReturnValueLabels)
             {
                 UpdateConditionReturnValue(entry.Key, entry.Value);
+                if (_conditionReturnSliderUpdates.TryGetValue(entry.Key, out Action updateSlider)) updateSlider();
             }
         }
 
@@ -2463,6 +2516,7 @@ namespace User.BDHEnhancedControls
             }
             _blockChildrenPanels.Remove(block);
             _conditionReturnValueLabels.Remove(block);
+            _conditionReturnSliderUpdates.Remove(block);
             _conditionExpansionUpdates.Remove(block);
             foreach (ConditionBlock child in block.Children ?? new List<ConditionBlock>())
             {

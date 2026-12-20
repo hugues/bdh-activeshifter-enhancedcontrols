@@ -208,10 +208,18 @@ $titleSpace = $groupTitle.Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 1
 }
 $expandButton = $groupTitle.Children | Where-Object {
-    $_.GetType().Name -eq 'SHExpander' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+    $_.GetType().Name -eq 'SHExpander' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 0
 }
 $groupValueBox = $groupTitle.Children | Where-Object {
-    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+}
+$groupSlider = $groupTitle.Children | Where-Object { $_ -is [System.Windows.Controls.Slider] }
+$groupHandle = $groupTitle.Children | Where-Object {
+    $_ -is [System.Windows.Controls.TextBlock] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 6
+}
+if ($null -eq $groupSlider -or [System.Windows.Controls.Grid]::GetColumn($groupSlider) -ne 2 -or
+    $null -eq $groupHandle -or $groupSlider.IsEnabled) {
+    throw 'A numeric group header must place its read-only slider before the value and drag handle.'
 }
 $groupValueLabel = $groupValueBox.Child
 if ($null -eq $groupValueLabel -or $groupValueLabel.Text -ne '' -or $groupValueBox.Width -ne 78 -or
@@ -394,7 +402,7 @@ $collapsedRoot = $collapsedPanel.Children[0].Child
 $collapsedTitle = $collapsedRoot.Children[0]
 $collapsedZone = $collapsedRoot.Children[2]
 $collapsedButton = $collapsedTitle.Children | Where-Object {
-    $_.GetType().Name -eq 'SHExpander' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+    $_.GetType().Name -eq 'SHExpander' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 0
 }
 if ($collapsedZone.Visibility -ne [System.Windows.Visibility]::Collapsed -or
     $collapsedRoot.Children[1].Visibility -ne [System.Windows.Visibility]::Collapsed -or
@@ -415,7 +423,7 @@ $pluginType.GetMethod('AddConditionBlockEditor', $flags).Invoke($plugin, [object
     $collapsedPanel.PSObject.BaseObject, 'Grinding Strength', $setting, $collapsedSiblings, $collapsedLeaf, $false))
 $collapsedLeafRoot = $collapsedPanel.Children[1].Child
 $initialActiveBox = $collapsedLeafRoot.Children[0].Children | Where-Object {
-    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }
 $initialAccent = $pluginType.GetMethod('GetSimHubAccentBrush', [Reflection.BindingFlags]'Static,NonPublic').Invoke($null, @())
 if ($initialActiveBox.Child.Text -ne '0' -or $initialActiveBox.Background.ToString() -ne $initialAccent.ToString() -or
@@ -423,7 +431,7 @@ if ($initialActiveBox.Child.Text -ne '0' -or $initialActiveBox.Background.ToStri
     throw 'A block already holding an effective value must start with an accented value box.'
 }
 $collapsedLeafButton = $collapsedLeafRoot.Children[0].Children | Where-Object {
-    $_.GetType().Name -eq 'SHExpander' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+    $_.GetType().Name -eq 'SHExpander' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 0
 }
 if ($collapsedLeafRoot.Children[1].Visibility -ne [System.Windows.Visibility]::Collapsed -or
     $collapsedLeafButton.IsExpanded) {
@@ -584,19 +592,25 @@ $leafModes = $leafEditor.Children | Where-Object { $_ -is [System.Windows.Contro
 $leafNumericMode = $leafModes.Children[0]
 $leafFormulaMode = $leafModes.Children[1]
 $leafCompactModes = $leafTitle.Children | Where-Object {
-    $_ -is [System.Windows.Controls.StackPanel] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 2
+    $_ -is [System.Windows.Controls.StackPanel] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
 }
 $leafFixedInput = $leafEditor.Children | Where-Object { $_.GetType().Name -eq 'NumericUpDown' }
+$leafSlider = $leafTitle.Children | Where-Object { $_ -is [System.Windows.Controls.Slider] }
+$leafSlider.Value = 425
+if ($leaf.FixedValue -ne 425 -or $leafFixedInput.Value -ne 425) {
+    throw 'The fixed return slider must update its value and numeric editor.'
+}
 $leafFixedInput.Value = 750
+if ($leafSlider.Value -ne 750) { throw 'Editing a fixed return must update its slider.' }
 $leafExpandButton = $leafTitle.Children | Where-Object {
-    $_.GetType().Name -eq 'SHExpander' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+    $_.GetType().Name -eq 'SHExpander' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 0
 }
 if (-not $leaf.IsExpanded -or $leafEditor.Visibility -ne [System.Windows.Visibility]::Visible -or
     -not $leafExpandButton.IsExpanded) {
     throw 'A newly added return-value block must be expanded.'
 }
 $leafValueBox = $leafTitle.Children | Where-Object {
-    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
+    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }
 $leafValueLabel = $leafValueBox.Child
 if ($null -eq $leafValueLabel -or $leafValueLabel.Text -ne '' -or $leafValueBox.Width -ne 78) {
@@ -610,6 +624,7 @@ $refreshReturnValues.Invoke($plugin, @())
 if ($groupValueLabel.Text -ne '345' -or $leafValueLabel.Text -ne 'Disabled') {
     throw 'Effective numeric and boolean return values must be displayed in their block headers.'
 }
+if ($groupSlider.Value -ne 345) { throw 'The group slider must show its effective numeric value.' }
 if ($groupValueBox.Background.ToString() -ne $expectedAccent -or $groupValueBox.Background.Opacity -ne 0.5 -or
     $leafValueBox.Background.ToString() -ne $expectedAccent -or $leafValueBox.Background.Opacity -ne 0.5 -or
     $resolvedAccent.Opacity -ne $expectedAccentOpacity) {
@@ -722,7 +737,7 @@ if ($secondLeaf.ReturnFormula.Interpreter -ne [Enum]::Parse($interpreterType, 'J
 $secondFormula.Expression = [Activator]::CreateInstance($expressionType,
     [object[]]@('[Gear] * 100', [Enum]::Parse($interpreterType, 'NCalc')))
 $secondLeafButton = $secondLeafCard.Child.Children[0].Children | Where-Object {
-    $_.GetType().Name -eq 'SHExpander' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+    $_.GetType().Name -eq 'SHExpander' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 0
 }
 Click-Button $secondLeafButton
 if ($secondLeafEditor.Visibility -ne [System.Windows.Visibility]::Collapsed) {
@@ -865,7 +880,7 @@ if ($null -eq $nestedLeafVisual -or $nestedCard.Opacity * $nestedLeafVisual.Opac
 function Assert-BlockExpansion($block, $card, [bool]$expanded) {
     $root = $card.Child
     $button = $root.Children[0].Children | Where-Object {
-        $_.GetType().Name -eq 'SHExpander' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+        $_.GetType().Name -eq 'SHExpander' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 0
     }
     $expectedVisibility = if ($expanded) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
     if ($block.IsExpanded -ne $expanded -or $button.IsExpanded -ne $expanded -or
