@@ -29,6 +29,8 @@
   <data name="BDHEnhancedControls_EnableByDefault" xml:space="preserve"><value>Enabled</value></data>
   <data name="BDHEnhancedControls_CurrentValue" xml:space="preserve"><value>Current value</value></data>
   <data name="BDHEnhancedControls_Unavailable" xml:space="preserve"><value>Unavailable</value></data>
+  <data name="BDHEnhancedControls_ValueError" xml:space="preserve"><value>Error</value></data>
+  <data name="BDHEnhancedControls_ValueNotAvailable" xml:space="preserve"><value>N/A</value></data>
   <data name="BDHEnhancedControls_ActiveShifterMissing" xml:space="preserve"><value>The official BDH Active Shifter plugin could not be loaded. Install it and restart SimHub. See the SimHub log for details.</value></data>
   <data name="BDHEnhancedControls_Enabled" xml:space="preserve"><value>Enabled</value></data>
   <data name="BDHEnhancedControls_Disabled" xml:space="preserve"><value>Disabled</value></data>

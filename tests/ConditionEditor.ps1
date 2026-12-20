@@ -222,7 +222,7 @@ if ($null -eq $groupSlider -or [System.Windows.Controls.Grid]::GetColumn($groupS
     throw 'A numeric group header must place its read-only slider before the value and drag handle.'
 }
 $groupValueLabel = $groupValueBox.Child
-if ($null -eq $groupValueLabel -or $groupValueLabel.Text -ne '' -or $groupValueBox.Width -ne 78 -or
+if ($null -eq $groupValueLabel -or $groupValueLabel.Text -ne 'N/A' -or $groupValueBox.Width -ne 78 -or
     $groupValueBox.Background.Color.R -le $groupCard.Background.Color.R) {
     throw 'Each block must show an initially empty, lighter value box immediately before its expand button.'
 }
@@ -418,6 +418,7 @@ $collapsedLeaf = [Activator]::CreateInstance($conditionBlockType)
 $collapsedLeaf.Kind = [Enum]::Parse($blockKind, 'ReturnValue')
 $collapsedLeaf.IsExpanded = $false
 $conditionBlockType.GetField('EffectiveValue', $flags).SetValue($collapsedLeaf, [int]0)
+$conditionBlockType.GetField('IsReturned', $flags).SetValue($collapsedLeaf, $true)
 $collapsedSiblings.Add($collapsedLeaf)
 $pluginType.GetMethod('AddConditionBlockEditor', $flags).Invoke($plugin, [object[]]@(
     $collapsedPanel.PSObject.BaseObject, 'Grinding Strength', $setting, $collapsedSiblings, $collapsedLeaf, $false))
@@ -627,13 +628,18 @@ if ($leaf.FixedValue -ne 625 -or $leafFixedInput.Value -ne 625 -or $leafSlider.V
 }
 $leafFixedInput.Value = 750
 $leafValueLabel = $leafValueBox.Child
-if ($null -eq $leafValueLabel -or $leafValueLabel.Text -ne '' -or $leafValueBox.Width -ne 78) {
+if ($null -eq $leafValueLabel -or $leafValueLabel.Text -ne 'N/A' -or $leafValueBox.Width -ne 78) {
     throw 'An unevaluated return-value block must show an empty value box.'
 }
 $effectiveValueField = $conditionBlockType.GetField('EffectiveValue', $flags)
+$isReturnedField = $conditionBlockType.GetField('IsReturned', $flags)
+$valueErrorField = $conditionBlockType.GetField('ValueError', $flags)
+$isEmptyField = $conditionBlockType.GetField('IsEmptyValue', $flags)
 $refreshReturnValues = $pluginType.GetMethod('RefreshConditionReturnValueLabels', $flags)
 $effectiveValueField.SetValue($group, [int]345)
 $effectiveValueField.SetValue($leaf, $false)
+$isReturnedField.SetValue($group, $true)
+$isReturnedField.SetValue($leaf, $true)
 $refreshReturnValues.Invoke($plugin, @())
 if ($groupValueLabel.Text -ne '345' -or $leafValueLabel.Text -ne 'Disabled') {
     throw 'Effective numeric and boolean return values must be displayed in their block headers.'
@@ -655,10 +661,27 @@ $refreshReturnValues.Invoke($plugin, @())
 if ($leafValueLabel.Text -ne 'Enabled') {
     throw 'A true effective return value must be displayed as Enabled.'
 }
+$isReturnedField.SetValue($leaf, $false)
+$refreshReturnValues.Invoke($plugin, @())
+if ($leafValueLabel.Text -ne 'Enabled' -or $leafValueBox.Background.Opacity -ne 1) {
+    throw 'A previewed value must not be highlighted as the applied return.'
+}
+$valueErrorField.SetValue($leaf, $true)
+$refreshReturnValues.Invoke($plugin, @())
+if ($leafValueLabel.Text -ne 'Error' -or $leafValueLabel.Foreground -ne [System.Windows.Media.Brushes]::Red) {
+    throw 'A return-value error must be shown in red.'
+}
+$valueErrorField.SetValue($leaf, $false)
+$isEmptyField.SetValue($leaf, $true)
+$refreshReturnValues.Invoke($plugin, @())
+if ($leafValueLabel.Text -ne 'N/A' -or $leafValueLabel.Foreground -ne [System.Windows.Media.Brushes]::Gray) {
+    throw 'An empty return value must be shown as N/A in gray.'
+}
+$isEmptyField.SetValue($leaf, $false)
 $effectiveValueField.SetValue($group, $null)
 $effectiveValueField.SetValue($leaf, $null)
 $refreshReturnValues.Invoke($plugin, @())
-if ($groupValueLabel.Text -ne '' -or $leafValueLabel.Text -ne '') {
+if ($groupValueLabel.Text -ne 'N/A' -or $leafValueLabel.Text -ne 'N/A') {
     throw 'Stale return-value labels must clear when no effective value exists.'
 }
 if ($groupValueBox.Background.Color.R -le 46 -or $leafValueBox.Background.Color.R -le 46 -or

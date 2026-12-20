@@ -2562,16 +2562,23 @@ namespace User.BDHEnhancedControls
 
         private static void UpdateConditionReturnValue(ConditionBlock block, TextBlock label)
         {
-            string text = FormatConditionReturnValue(block.EffectiveValue);
+            bool unavailable = block.IsEmptyValue || block.EffectiveValue == null;
+            string text = block.ValueError
+                ? SLoc.GetValue("BDHEnhancedControls_ValueError", "Error")
+                : unavailable ? SLoc.GetValue("BDHEnhancedControls_ValueNotAvailable", "N/A")
+                : FormatConditionReturnValue(block.EffectiveValue);
             if (label.Text != text)
             {
                 label.Text = text;
             }
+            if (block.ValueError) label.Foreground = Brushes.Red;
+            else if (unavailable) label.Foreground = Brushes.Gray;
+            else label.ClearValue(TextBlock.ForegroundProperty);
             if (!(label.Parent is Border box))
             {
                 return;
             }
-            if (block.EffectiveValue == null)
+            if (block.ValueError || unavailable || !block.IsReturned)
             {
                 box.Background = InactiveConditionReturnBackground;
             }
@@ -3148,6 +3155,10 @@ namespace User.BDHEnhancedControls
                 settings.SpringStrength, value => settings.SpringStrength = value);
 
             ConditionalValue hapticsValue = _dynamicSettings.Values["Haptics"];
+            if (!hapticsValue.AutoUpdateEnabled)
+            {
+                RefreshReturnValuePreviews("Haptics", hapticsValue, true);
+            }
             if (hapticsValue.AutoUpdateEnabled || _pendingManualValues.Remove("Haptics"))
             {
                 bool haptics = hapticsValue.AutoUpdateEnabled
@@ -3169,6 +3180,7 @@ namespace User.BDHEnhancedControls
             
             if (!setting.AutoUpdateEnabled)
             {
+                RefreshReturnValuePreviews(name, setting, false);
                 if (!_pendingManualValues.Remove(name))
                 {
                     return false;
@@ -3205,7 +3217,9 @@ namespace User.BDHEnhancedControls
             setting.ActiveCondition = null;
             setting.ActiveBlock = null;
             setting.MigrateLegacyConditions();
-            if (TryEvaluateBlocks(name, setting, setting.Blocks, false, out object result) &&
+            bool returned = TryEvaluateBlocks(name, setting, setting.Blocks, false, out object result);
+            EvaluateRemainingReturns(name, setting.Blocks, false);
+            if (returned &&
                 TryNumericValue(result, out double number))
             {
                 setting.ErrorReported = false;
@@ -3226,7 +3240,9 @@ namespace User.BDHEnhancedControls
             setting.ActiveCondition = null;
             setting.ActiveBlock = null;
             setting.MigrateLegacyConditions();
-            if (TryEvaluateBlocks(name, setting, setting.Blocks, true, out object result))
+            bool returned = TryEvaluateBlocks(name, setting, setting.Blocks, true, out object result);
+            EvaluateRemainingReturns(name, setting.Blocks, true);
+            if (returned)
             {
                 if (result is bool boolean)
                 {
@@ -3272,68 +3288,100 @@ namespace User.BDHEnhancedControls
                     if (TryEvaluateBlocks(name, setting, block.Children, expectsBoolean, out value))
                     {
                         block.EffectiveValue = value;
+                        block.IsReturned = true;
                         return true;
                     }
                     continue;
                 }
 
-                if (expectsBoolean && block.ReturnMode == ReturnValueMode.Fixed)
+                if (TryEvaluateReturnValue(name, block, expectsBoolean, out value))
                 {
-                    value = block.FixedBoolean;
-                    block.EffectiveValue = value;
+                    block.IsReturned = true;
                     setting.ActiveBlock = block;
                     return true;
-                }
-                if (!expectsBoolean && block.ReturnMode == ReturnValueMode.Fixed)
-                {
-                    value = Clamp(block.FixedValue);
-                    block.EffectiveValue = value;
-                    setting.ActiveBlock = block;
-                    return true;
-                }
-
-                if (block.ReturnFormula == null || block.ReturnFormula.ExpressionIsNullOrWhiteSpace)
-                {
-                    value = expectsBoolean ? (object)false : 0;
-                    block.EffectiveValue = value;
-                    setting.ActiveBlock = block;
-                    return true;
-                }
-
-                object result = EvaluateFormula(name, block.ReturnFormula);
-                if (expectsBoolean)
-                {
-                    if (result is bool resultBoolean)
-                    {
-                        value = resultBoolean;
-                        block.EffectiveValue = value;
-                        setting.ActiveBlock = block;
-                        return true;
-                    }
-                    if (TryNumericValue(result, out double booleanNumber) &&
-                        (booleanNumber == 0 || booleanNumber == 1))
-                    {
-                        value = booleanNumber == 1;
-                        block.EffectiveValue = value;
-                        setting.ActiveBlock = block;
-                        return true;
-                    }
-                    ReportFormulaError(name, block, "return formula expected true, false, 1 or 0");
-                }
-                else if (TryNumericValue(result, out double numericValue))
-                {
-                    value = Clamp((int)Math.Round(numericValue, MidpointRounding.AwayFromZero));
-                    block.EffectiveValue = value;
-                    setting.ActiveBlock = block;
-                    return true;
-                }
-                else
-                {
-                    ReportFormulaError(name, block, "return formula expected a finite number");
                 }
             }
 
             return false;
+        }
+
+        private bool TryEvaluateReturnValue(string name, ConditionBlock block, bool expectsBoolean, out object value)
+        {
+            block.ReturnValueEvaluated = true;
+            value = null;
+            if (block.ReturnMode == ReturnValueMode.Fixed)
+            {
+                value = expectsBoolean ? (object)block.FixedBoolean : Clamp(block.FixedValue);
+                block.EffectiveValue = value;
+                return true;
+            }
+            if (block.ReturnFormula == null || block.ReturnFormula.ExpressionIsNullOrWhiteSpace)
+            {
+                block.IsEmptyValue = true;
+                value = expectsBoolean ? (object)false : 0;
+                block.EffectiveValue = value;
+                return true;
+            }
+
+            object result;
+            try { result = EvaluateFormula(name, block.ReturnFormula); }
+            catch (Exception exception)
+            {
+                block.ValueError = true;
+                ReportFormulaError(name, block, exception.Message);
+                return false;
+            }
+            if (expectsBoolean)
+            {
+                if (result is bool resultBoolean)
+                {
+                    value = resultBoolean;
+                    block.EffectiveValue = value;
+                    return true;
+                }
+                if (TryNumericValue(result, out double booleanNumber) &&
+                    (booleanNumber == 0 || booleanNumber == 1))
+                {
+                    value = booleanNumber == 1;
+                    block.EffectiveValue = value;
+                    return true;
+                }
+                ReportFormulaError(name, block, "return formula expected true, false, 1 or 0");
+            }
+            else if (TryNumericValue(result, out double numericValue))
+            {
+                value = Clamp((int)Math.Round(numericValue, MidpointRounding.AwayFromZero));
+                block.EffectiveValue = value;
+                return true;
+            }
+            else
+            {
+                ReportFormulaError(name, block, "return formula expected a finite number");
+            }
+            block.ValueError = true;
+            return false;
+        }
+
+        private void RefreshReturnValuePreviews(string name, ConditionalValue setting, bool expectsBoolean)
+        {
+            ClearConditionBlockEffectiveValues(setting.Blocks);
+            EvaluateRemainingReturns(name, setting.Blocks, expectsBoolean);
+        }
+
+        private void EvaluateRemainingReturns(string name, IEnumerable<ConditionBlock> blocks, bool expectsBoolean)
+        {
+            foreach (ConditionBlock block in blocks ?? Enumerable.Empty<ConditionBlock>())
+            {
+                if (block == null || !block.Enabled) continue;
+                if (block.Kind == ConditionBlockKind.Conditional)
+                {
+                    EvaluateRemainingReturns(name, block.Children, expectsBoolean);
+                }
+                else if (!block.ReturnValueEvaluated)
+                {
+                    TryEvaluateReturnValue(name, block, expectsBoolean, out object ignored);
+                }
+            }
         }
 
         private static void ClearConditionBlockEffectiveValues(IEnumerable<ConditionBlock> blocks)
@@ -3343,6 +3391,10 @@ namespace User.BDHEnhancedControls
                 if (block != null)
                 {
                     block.EffectiveValue = null;
+                    block.IsReturned = false;
+                    block.ReturnValueEvaluated = false;
+                    block.IsEmptyValue = false;
+                    block.ValueError = false;
                     ClearConditionBlockEffectiveValues(block.Children);
                 }
             }
@@ -4256,6 +4308,10 @@ namespace User.BDHEnhancedControls
         public ExpressionValue ReturnFormula { get; set; } = new ExpressionValue("", Interpreter.NCalc);
         public List<ConditionBlock> Children { get; set; } = new List<ConditionBlock>();
         internal object EffectiveValue;
+        internal bool IsReturned;
+        internal bool ReturnValueEvaluated;
+        internal bool IsEmptyValue;
+        internal bool ValueError;
         internal bool ErrorReported;
     }
 

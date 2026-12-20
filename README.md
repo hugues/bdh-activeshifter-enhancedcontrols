@@ -147,8 +147,10 @@ If the build fails:
 Each parameter needs at least one condition before dynamic mode can be enabled.
 Dynamic conditions continue to be evaluated while the shifter is disconnected.
 Only one warning is logged per disconnection; it can be logged again after reconnecting.
-Each block header shows its effective return value when executed; an empty field means no value was returned.
-A blank return formula returns `0` for numeric parameters and `false` for Haptics.
+Enabled return blocks display their evaluated values, including when another block supplies the parameter value.
+Disabled blocks and their descendants are not evaluated. Applied return values use the accent color; invalid
+values show `Error` in red and empty or unavailable values show `N/A` in gray.
+A blank return formula displays `N/A` but returns `0` for numeric parameters and `false` for Haptics when selected.
 Use the fx/123 button to switch return values between fixed values and formulas.
 Blocks without a saved expansion state start collapsed. Adding a block expands it and its ancestors.
 Ctrl-click an expand button to apply its new state to all descendant blocks.

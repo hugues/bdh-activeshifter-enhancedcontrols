@@ -230,6 +230,7 @@ internal static class Program
         });
         var evaluateBoolean = typeof(BDHEnhancedControlsPlugin).GetMethod("EvaluateConditionalBoolean", flags);
         var emptyEffectiveValue = typeof(ConditionBlock).GetField("EffectiveValue", flags);
+        var emptyValue = typeof(ConditionBlock).GetField("IsEmptyValue", flags);
         foreach (var expression in new[]
         {
             new ExpressionValue("", Interpreter.NCalc),
@@ -240,7 +241,7 @@ internal static class Program
         {
             emptyFormulaLeaf.ReturnFormula = expression;
             Require((int)evaluateNumeric.Invoke(emptyFormulaPlugin, new object[] { "Spring Strength", emptyFormulaSetting }) == 0 &&
-                (int)emptyEffectiveValue.GetValue(emptyFormulaLeaf) == 0,
+                (int)emptyEffectiveValue.GetValue(emptyFormulaLeaf) == 0 && (bool)emptyValue.GetValue(emptyFormulaLeaf),
                 "A blank return formula must return zero, even without an initialized formula engine.");
             Require(!(bool)evaluateBoolean.Invoke(emptyFormulaPlugin, new object[] { "Haptics", emptyFormulaSetting }) &&
                 !(bool)emptyEffectiveValue.GetValue(emptyFormulaLeaf),
@@ -286,8 +287,47 @@ internal static class Program
         outerGroup.ConditionFormula = new ExpressionValue("false", Interpreter.NCalc);
         Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue }) == 123 &&
             effectiveValue.GetValue(outerGroup) == null && effectiveValue.GetValue(innerGroup) == null &&
-            effectiveValue.GetValue(innerGroup.Children[0]) == null,
-            "Inactive groups retained a stale effective return value.");
+            (int)effectiveValue.GetValue(innerGroup.Children[0]) == 321,
+            "A return in an inactive group must be previewed without changing the fallback.");
+
+        var winningLeaf = new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 400 };
+        var laterLeaf = new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 700 };
+        var disabledGroup = new ConditionBlock { Kind = ConditionBlockKind.Conditional, Enabled = false };
+        var disabledLeaf = new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 900 };
+        disabledGroup.Children.Add(disabledLeaf);
+        var invalidLeaf = new ConditionBlock
+        {
+            Kind = ConditionBlockKind.ReturnValue,
+            ReturnMode = ReturnValueMode.Formula,
+            ReturnFormula = new ExpressionValue("'not a number'", Interpreter.NCalc)
+        };
+        nestedValue.Blocks.Clear();
+        nestedValue.Blocks.Add(winningLeaf);
+        nestedValue.Blocks.Add(laterLeaf);
+        nestedValue.Blocks.Add(disabledGroup);
+        nestedValue.Blocks.Add(invalidLeaf);
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue }) == 400 &&
+            (int)effectiveValue.GetValue(laterLeaf) == 700 && effectiveValue.GetValue(disabledLeaf) == null,
+            "Previewing later returns must preserve the first result and skip disabled subtrees.");
+        var isReturned = typeof(ConditionBlock).GetField("IsReturned", flags);
+        var valueError = typeof(ConditionBlock).GetField("ValueError", flags);
+        Require((bool)isReturned.GetValue(winningLeaf) && !(bool)isReturned.GetValue(laterLeaf) &&
+            (bool)valueError.GetValue(invalidLeaf),
+            "Returned, previewed, and invalid values must retain distinct states.");
+
+        var previewPlugin = new BDHEnhancedControlsPlugin();
+        var previewState = (DynamicSettings)typeof(BDHEnhancedControlsPlugin).GetField("_dynamicSettings", flags).GetValue(previewPlugin);
+        var previewSetting = previewState.Values["Spring Strength"];
+        previewSetting.AutoUpdateEnabled = false;
+        previewSetting.OverrideValue = 333;
+        var previewLeaf = new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 654 };
+        previewSetting.Blocks.Add(previewLeaf);
+        var previewDevice = Activator.CreateInstance(deviceType);
+        deviceType.GetProperty("SpringStrength").SetValue(previewDevice, 777);
+        typeof(BDHEnhancedControlsPlugin).GetMethod("UpdateDynamicSettings", flags).Invoke(previewPlugin, new[] { previewDevice });
+        Require((int)effectiveValue.GetValue(previewLeaf) == 654 && !(bool)isReturned.GetValue(previewLeaf) &&
+            (int)deviceType.GetProperty("SpringStrength").GetValue(previewDevice) == 777,
+            "Manual mode must preview enabled returns without changing the device value.");
 
         var formulaLeaf = new ConditionBlock
         {
