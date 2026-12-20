@@ -2076,17 +2076,16 @@ namespace User.BDHEnhancedControls
             Grid formulaArea = null;
             Grid leafRow = null;
             {
-                var expandIcon = new SHMaterialIconContentControl
+                var expandButton = new SHExpander
                 {
-                    Kind = block.IsExpanded ? PackIconMaterialKind.ChevronDown : PackIconMaterialKind.ChevronRight,
-                    IconSize = 16
-                };
-                var expandButton = new SHButtonChromeless
-                {
-                    Content = expandIcon,
-                    Width = 26,
-                    Height = 28,
-                    Padding = new Thickness(0),
+                    Header = string.Empty,
+                    Width = 28,
+                    Height = 19,
+                    IsExpanded = block.IsExpanded,
+                    HeaderPadding = new Thickness(0),
+                    ToggleButtonMargin = new Thickness(0),
+                    ExpanderMargin = new Thickness(0),
+                    ExpandedBottomSpacer = 0,
                     VerticalAlignment = VerticalAlignment.Center,
                     ToolTip = SLoc.GetValue("BDHEnhancedControls_ExpandBlock", "Expand or collapse")
                 };
@@ -2094,7 +2093,7 @@ namespace User.BDHEnhancedControls
                     SLoc.GetValue("BDHEnhancedControls_ExpandBlock", "Expand or collapse"));
                 _conditionExpansionUpdates[block] = expanded =>
                 {
-                    expandIcon.Kind = expanded ? PackIconMaterialKind.ChevronDown : PackIconMaterialKind.ChevronRight;
+                    expandButton.IsExpanded = expanded;
                     if (block.Kind == ConditionBlockKind.Conditional && formulaArea != null)
                     {
                         formulaArea.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
@@ -2108,7 +2107,15 @@ namespace User.BDHEnhancedControls
                         childrenZone.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
                     }
                 };
-                expandButton.Click += (sender, args) => ToggleConditionBlockExpanded(block, Keyboard.Modifiers);
+                RoutedEventHandler handleExpansion = (sender, args) =>
+                {
+                    if (ReferenceEquals(args.OriginalSource, expandButton) && block.IsExpanded != expandButton.IsExpanded)
+                    {
+                        SetConditionBlockExpanded(block, expandButton.IsExpanded, (Keyboard.Modifiers & ModifierKeys.Control) != 0);
+                    }
+                };
+                expandButton.Expanded += handleExpansion;
+                expandButton.Collapsed += handleExpansion;
                 titleSpace.MouseLeftButtonDown += (sender, args) =>
                 {
                     if (args.ClickCount == 2)

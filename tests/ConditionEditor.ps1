@@ -137,6 +137,10 @@ if (-not $hapticsSetting.DefaultBoolean) { throw 'The haptics fallback selector 
 $hapticsFallback.SelectedIndex = 0
 if ($hapticsSetting.DefaultBoolean) { throw 'The haptics fallback selector did not clear its setting.' }
 function Click-Button($button) {
+    if ($button -is [System.Windows.Controls.Expander]) {
+        $button.IsExpanded = -not $button.IsExpanded
+        return
+    }
     $button.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Button]::ClickEvent)))
 }
 
@@ -204,7 +208,7 @@ $titleSpace = $groupTitle.Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 1
 }
 $expandButton = $groupTitle.Children | Where-Object {
-    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+    $_.GetType().Name -eq 'SHExpander' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }
 $groupValueBox = $groupTitle.Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
@@ -220,7 +224,7 @@ if ($groupValueLabel.TextAlignment -ne [System.Windows.TextAlignment]::Center -o
 }
 if (-not $group.IsExpanded -or $groupFormulaRow.Visibility -ne [System.Windows.Visibility]::Visible -or
     $groupZone.Visibility -ne [System.Windows.Visibility]::Visible -or
-    $expandButton.Content.Kind.ToString() -ne 'ChevronDown') {
+    -not $expandButton.IsExpanded) {
     throw 'A newly added conditional block must be expanded.'
 }
 $nameEditor = $groupTitle.Children | Where-Object { $_ -is [System.Windows.Controls.TextBox] }
@@ -230,21 +234,20 @@ $sourceParameters.Height = 600
 $presentationSource = New-Object System.Windows.Interop.HwndSource($sourceParameters)
 $presentationSource.RootVisual = $parent
 try {
-    if ($null -eq $expandButton -or $expandButton.Width -lt 26 -or $expandButton.Height -lt 28 -or
-        $expandButton.Content.IconSize -gt $expandButton.Height -or
-        $expandButton.Content.Kind.ToString() -ne 'ChevronDown') {
+    if ($null -eq $expandButton -or $expandButton.Width -ne 28 -or $expandButton.Height -ne 19 -or
+        -not $expandButton.IsExpanded) {
         throw 'A conditional group must display a correctly sized expand button and chevron.'
     }
     Click-Button $expandButton
     if ($group.IsExpanded -or $groupZone.Visibility -ne [System.Windows.Visibility]::Collapsed -or
         $groupFormulaRow.Visibility -ne [System.Windows.Visibility]::Collapsed -or
-        $expandButton.Content.Kind.ToString() -ne 'ChevronRight') {
+        $expandButton.IsExpanded) {
         throw 'The expand button must collapse the children and update its chevron.'
     }
     Click-Button $expandButton
     if (-not $group.IsExpanded -or $groupZone.Visibility -ne [System.Windows.Visibility]::Visible -or
         $groupFormulaRow.Visibility -ne [System.Windows.Visibility]::Visible -or
-        $expandButton.Content.Kind.ToString() -ne 'ChevronDown') {
+        -not $expandButton.IsExpanded) {
         throw 'The expand button must expand the children and update its chevron.'
     }
 
@@ -384,11 +387,11 @@ $collapsedRoot = $collapsedPanel.Children[0].Child
 $collapsedTitle = $collapsedRoot.Children[0]
 $collapsedZone = $collapsedRoot.Children[2]
 $collapsedButton = $collapsedTitle.Children | Where-Object {
-    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+    $_.GetType().Name -eq 'SHExpander' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }
 if ($collapsedZone.Visibility -ne [System.Windows.Visibility]::Collapsed -or
     $collapsedRoot.Children[1].Visibility -ne [System.Windows.Visibility]::Collapsed -or
-    $collapsedButton.Content.Kind.ToString() -ne 'ChevronRight') {
+    $collapsedButton.IsExpanded) {
     throw 'A previously collapsed group must restore its collapsed state and chevron.'
 }
 Click-Button $collapsedButton
@@ -413,10 +416,10 @@ if ($initialActiveBox.Child.Text -ne '0' -or $initialActiveBox.Background.ToStri
     throw 'A block already holding an effective value must start with an accented value box.'
 }
 $collapsedLeafButton = $collapsedLeafRoot.Children[0].Children | Where-Object {
-    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+    $_.GetType().Name -eq 'SHExpander' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }
 if ($collapsedLeafRoot.Children[1].Visibility -ne [System.Windows.Visibility]::Collapsed -or
-    $collapsedLeafButton.Content.Kind.ToString() -ne 'ChevronRight') {
+    $collapsedLeafButton.IsExpanded) {
     throw 'A previously collapsed return-value block must restore its collapsed state.'
 }
 Click-Button $collapsedLeafButton
@@ -574,10 +577,10 @@ $leafModeButton = $leafEditor.Children | Where-Object { $_.GetType().Name -eq 'S
 $leafFixedInput = $leafEditor.Children | Where-Object { $_.GetType().Name -eq 'NumericUpDown' }
 $leafFixedInput.Value = 750
 $leafExpandButton = $leafTitle.Children | Where-Object {
-    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+    $_.GetType().Name -eq 'SHExpander' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }
 if (-not $leaf.IsExpanded -or $leafEditor.Visibility -ne [System.Windows.Visibility]::Visible -or
-    $leafExpandButton.Content.Kind.ToString() -ne 'ChevronDown') {
+    -not $leafExpandButton.IsExpanded) {
     throw 'A newly added return-value block must be expanded.'
 }
 $leafValueBox = $leafTitle.Children | Where-Object {
@@ -626,7 +629,7 @@ $leafTitleSpace = $leafTitle.Children | Where-Object {
 }
 Click-Button $leafExpandButton
 if ($leaf.IsExpanded -or $leafEditor.Visibility -ne [System.Windows.Visibility]::Collapsed -or
-    $leafExpandButton.Content.Kind.ToString() -ne 'ChevronRight') {
+    $leafExpandButton.IsExpanded) {
     throw 'A return-value block must collapse its editor when its chevron is clicked.'
 }
 $leafSpaceDoubleClick = New-Object System.Windows.Input.MouseButtonEventArgs(
@@ -693,7 +696,7 @@ if ($secondLeaf.ReturnFormula.Interpreter -ne [Enum]::Parse($interpreterType, 'J
 $secondFormula.Expression = [Activator]::CreateInstance($expressionType,
     [object[]]@('[Gear] * 100', [Enum]::Parse($interpreterType, 'NCalc')))
 $secondLeafButton = $secondLeafCard.Child.Children[0].Children | Where-Object {
-    $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+    $_.GetType().Name -eq 'SHExpander' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }
 Click-Button $secondLeafButton
 if ($secondLeafEditor.Visibility -ne [System.Windows.Visibility]::Collapsed) {
@@ -836,11 +839,10 @@ if ($null -eq $nestedLeafVisual -or $nestedCard.Opacity * $nestedLeafVisual.Opac
 function Assert-BlockExpansion($block, $card, [bool]$expanded) {
     $root = $card.Child
     $button = $root.Children[0].Children | Where-Object {
-        $_.GetType().Name -eq 'SHButtonChromeless' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+        $_.GetType().Name -eq 'SHExpander' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
     }
     $expectedVisibility = if ($expanded) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
-    $expectedChevron = if ($expanded) { 'ChevronDown' } else { 'ChevronRight' }
-    if ($block.IsExpanded -ne $expanded -or $button.Content.Kind.ToString() -ne $expectedChevron -or
+    if ($block.IsExpanded -ne $expanded -or $button.IsExpanded -ne $expanded -or
         $root.Children[1].Visibility -ne $expectedVisibility) {
         throw "Expansion state, chevron or content did not match for block '$($block.Name)'."
     }
