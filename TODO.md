@@ -10,7 +10,7 @@ changements requis pour la 0.8.2
 [ ] cliquer sur cette boite permet d’ouvrir un éditeur numérique ou une liste enabled/disabled - en mode dynamique, ça change la valeur fallback. en mode manuel, ça change la valeur du paramètre.
 [ ] cette valeur doit être en surbrillance avec la couleur de mise en évidence seulement si elle est retournée par une des formules dynamiques
 [ ] l’ordre des éléments dans cette zone de titre doit être le suivant : bouton de repli, titre, espace vide, slide bar pour les valeurs numériques, boite de valeur retour courante, poignée de réordonnancement
-[ ] le bouton de switch dynamique/manuel doit être grisé quand aucune condition dynamique n’est présente
+[x] le bouton de switch dynamique/manuel doit être grisé quand aucune condition dynamique n’est présente
 
 ### blocs conditionnels / valeur retour
 [ ] problème d’affichage : la couleur de fond des boutons rename/clone/delete doit correspondre à celle du bloc courant

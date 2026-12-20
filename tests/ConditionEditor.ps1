@@ -73,6 +73,10 @@ if ($null -eq $autoUpdatePanel -or $autoUpdatePanel.Children.Count -ne 1 -or
         $parameterHeader.ColumnDefinitions[4].Width.Value) {
     throw 'The parameter switch must fit entirely inside its dedicated column.'
 }
+$dynamicToggle = $autoUpdatePanel.Children[0]
+if ($dynamicToggle.IsEnabled -or $dynamicToggle.Opacity -ne 0.5) {
+    throw 'Dynamic mode must be disabled and dimmed when no return block exists.'
+}
 $section = $conditionBorder.Child
 $toolbar = $section.Children[0]
 $rootZone = $section.Children[1]
@@ -142,6 +146,10 @@ if ($addButtons.Count -ne 2 -or $addButtons[0].Content -notmatch 'return value' 
 }
 
 Click-Button $addConditional
+$refresh[0].Invoke($null)
+if ($dynamicToggle.IsEnabled) {
+    throw 'A conditional group without a return value must not enable dynamic mode.'
+}
 if ($setting.Blocks.Count -ne 1 -or $list.Children.Count -ne 1 -or
     $setting.Blocks[0].Kind -ne [Enum]::Parse($blockKind, 'Conditional')) {
     throw 'Add conditional block did not create a conditional root node.'
@@ -506,10 +514,21 @@ if ($previewMouseDown.Handled -or -not [object]::ReferenceEquals($selectedBlock,
     throw 'A toolbar mouse event was intercepted or cleared the selected block before its click.'
 }
 Click-Button $addReturn
+$refresh[0].Invoke($null)
+if (-not $dynamicToggle.IsEnabled -or $dynamicToggle.Opacity -ne 1) {
+    throw 'Adding an enabled return value must make dynamic mode available.'
+}
 if ($group.Children.Count -ne 1 -or $group.Children[0].Kind -ne [Enum]::Parse($blockKind, 'ReturnValue')) {
     throw 'Adding a return value to the selected group did not create a leaf.'
 }
 $leaf = $group.Children[0]
+$leaf.Enabled = $false
+$refresh[0].Invoke($null)
+if ($dynamicToggle.IsEnabled -or $dynamicToggle.Opacity -ne 0.5) {
+    throw 'Disabling the only return value must make dynamic mode unavailable.'
+}
+$leaf.Enabled = $true
+$refresh[0].Invoke($null)
 if ($leaf.Children.Count -ne 0 -or $leaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed') -or
     $leaf.ReturnFormula.Expression -ne '') {
     throw 'Return-value blocks must start in fixed mode, have an empty formula and contain no children.'

@@ -1172,7 +1172,15 @@ namespace User.BDHEnhancedControls
                     }
                 },
                 refreshState: out Action<bool> refreshToggle);
-            refreshValues.Add(settings => refreshToggle(setting.AutoUpdateEnabled));
+            Action refreshDynamicToggle = () =>
+            {
+                bool available = HasConditions(setting);
+                toggleSwitch.IsEnabled = available;
+                toggleSwitch.Opacity = available ? 1 : 0.5;
+                refreshToggle(setting.AutoUpdateEnabled);
+            };
+            refreshDynamicToggle();
+            refreshValues.Add(settings => refreshDynamicToggle());
             
             toggleSwitch.ToolTip = SLoc.GetValue("BDHEnhancedControls_AutoUpdate", "Auto-Update");
             System.Windows.Automation.AutomationProperties.SetName(toggleSwitch,
