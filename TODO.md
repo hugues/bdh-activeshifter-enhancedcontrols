@@ -20,7 +20,7 @@ changements requis pour la 0.8.2
 [ ] cliquer sur la boite de valeur courante ouvre l’éditeur de formule ou un popup de saisie de valeur numérique
 [x] toutes les zones de saisie d’une valeur booléenne destinée à choisir entre l’état disabled/enabled doivent proposer une dropbox qui propose soit "Enabled" soit "Disabled" au lieu d’une simple case à cocher ou d’un toggle switch. exceptions : les toggle switch pour basculer entre le mode dynamique ou non ne doivent pas être modifiés, ainsi que les toggle switch pour activer/désactiver un bloc return/condition/etc
 [x] les blocs conditionnels doivent afficher la même icone de repli que celle utilisée sur le bloc paramêtre
-[ ] les boutons renommer / cloner / supprimer doivent s’afficher juste à droite du texte
+[x] les boutons renommer / cloner / supprimer doivent s’afficher juste à droite du texte
 [ ] les zones de valeur retour doivent toutes êtres évaluées. les valeurs erronées doivent être mentionnées par "Erreur" en rouge et celles qui sont vides doivent être mentionnées par "N/A" en gris. les blocs désactivés ne doivent pas être évalués
 
 ## branche filter

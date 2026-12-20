@@ -1976,9 +1976,20 @@ namespace User.BDHEnhancedControls
                 Orientation = Orientation.Horizontal,
                 Visibility = Visibility.Collapsed,
                 VerticalAlignment = VerticalAlignment.Center,
-                HorizontalAlignment = HorizontalAlignment.Right
+                HorizontalAlignment = HorizontalAlignment.Left
             };
             actions.SetBinding(Panel.BackgroundProperty, new Binding("Background") { Source = card });
+            var actionsOffset = new TranslateTransform();
+            actions.RenderTransform = actionsOffset;
+            Action updateActionPosition = () =>
+            {
+                double position = Math.Max(0, Math.Min(titleText.ActualWidth + titleText.Margin.Left,
+                    titleSpace.ActualWidth - actions.ActualWidth));
+                actionsOffset.X = position;
+            };
+            titleText.SizeChanged += (sender, args) => updateActionPosition();
+            titleSpace.SizeChanged += (sender, args) => updateActionPosition();
+            actions.SizeChanged += (sender, args) => updateActionPosition();
             var rename = new SHButtonChromeless
             {
                 Content = new SHMaterialIconContentControl { Kind = PackIconMaterialKind.PencilOutline, IconSize = 14 },
@@ -2128,8 +2139,8 @@ namespace User.BDHEnhancedControls
                 title.Children.Add(expandButton);
             }
 
-            title.MouseEnter += (sender, args) => actions.Visibility = Visibility.Visible;
-            title.MouseLeave += (sender, args) => actions.Visibility = Visibility.Collapsed;
+            title.MouseEnter += (sender, args) => { actions.Visibility = Visibility.Visible; updateActionPosition(); };
+            title.MouseLeave += (sender, args) => { actions.Visibility = Visibility.Collapsed; updateActionPosition(); };
             root.Children.Add(title);
 
             formulaArea = new Grid { Margin = new Thickness(28, 2, 8, 2) };

@@ -277,8 +277,14 @@ try {
         $titleText.ActualWidth -le 0 -or $titleText.ActualWidth -ge $titleSpace.ActualWidth) {
         throw 'A short title must occupy only its actual text width, leaving a separate empty area.'
     }
+    $groupTitle.RaiseEvent($mouseEnter)
+    $shortTextPosition = $titleText.TranslatePoint((New-Object System.Windows.Point(0, 0)), $groupTitle)
+    $shortActionsPosition = $groupActions.TranslatePoint((New-Object System.Windows.Point(0, 0)), $groupTitle)
+    if ([Math]::Abs($shortActionsPosition.X - ($shortTextPosition.X + $titleText.ActualWidth)) -gt 2) {
+        throw 'The title actions must be immediately after a short title.'
+    }
     $gapPoint = $titleSpace.TranslatePoint(
-        (New-Object System.Windows.Point(($titleText.ActualWidth + 10), ($titleSpace.ActualHeight / 2))), $groupTitle)
+        (New-Object System.Windows.Point(($titleSpace.ActualWidth - 10), ($titleSpace.ActualHeight / 2))), $groupTitle)
     $gapHit = [System.Windows.Media.VisualTreeHelper]::HitTest($groupTitle, $gapPoint)
     if ($null -eq $gapHit -or -not [object]::ReferenceEquals($gapHit.VisualHit, $titleSpace)) {
         throw 'A click in the free space after a short title must target the empty title area.'
@@ -296,11 +302,12 @@ try {
     $groupTitle.Measure((New-Object System.Windows.Size([double]::PositiveInfinity, [double]::PositiveInfinity)))
     if ($groupTitle.DesiredSize.Width -ne $widthWithoutActions -or
         [System.Windows.Controls.Grid]::GetColumn($groupActions) -ne 1 -or
-        $groupActions.HorizontalAlignment -ne [System.Windows.HorizontalAlignment]::Right) {
+        $groupActions.HorizontalAlignment -ne [System.Windows.HorizontalAlignment]::Left) {
         throw 'Showing title actions must not increase the desired width of a long title.'
     }
     $groupTitle.Measure((New-Object System.Windows.Size(500, [double]::PositiveInfinity)))
     $groupTitle.Arrange((New-Object System.Windows.Rect(0, 0, 500, $groupTitle.DesiredSize.Height)))
+    $groupTitle.RaiseEvent($mouseEnter)
     $actionsPosition = $groupActions.TranslatePoint((New-Object System.Windows.Point(0, 0)), $groupTitle)
     $spacePosition = $titleSpace.TranslatePoint((New-Object System.Windows.Point(0, 0)), $groupTitle)
     if ($actionsPosition.X -lt $spacePosition.X -or
@@ -315,7 +322,7 @@ try {
         (New-Object System.Windows.Point(($titleText.ActualWidth / 2), ($titleText.ActualHeight / 2))), $groupTitle)
     $textHit = [System.Windows.Media.VisualTreeHelper]::HitTest($groupTitle, $textPoint)
     if ($null -eq $textHit -or -not [object]::ReferenceEquals($textHit.VisualHit, $titleText)) {
-        throw 'A click on a long title must target the text, not the empty title area.'
+        throw "A click on a long title must target the text (hit=$($textHit.VisualHit), point=$textPoint, clip=$($titleText.Clip), actions=$($groupActions.RenderTransform.Value))."
     }
     $titleText.Text = $shortTitle
 
