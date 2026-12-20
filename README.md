@@ -149,7 +149,7 @@ Dynamic conditions continue to be evaluated while the shifter is disconnected.
 Only one warning is logged per disconnection; it can be logged again after reconnecting.
 Enabled return blocks display their evaluated values, including when another block supplies the parameter value.
 Disabled blocks and their descendants are not evaluated. Applied return values use the accent color; invalid
-values show `Error` in red and empty or unavailable values show `N/A` in gray.
+values show `Error` in red and empty or unavailable values show `N/A` in gray. Hover over an error to see its diagnostic.
 A blank return formula displays `N/A` but returns `0` for numeric parameters and `false` for Haptics when selected.
 Use the fx/123 button to switch return values between fixed values and formulas.
 Blocks without a saved expansion state start collapsed. Adding a block expands it and its ancestors.

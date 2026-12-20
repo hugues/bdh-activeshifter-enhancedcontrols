@@ -26,7 +26,7 @@ changements requis pour la 0.8.2
 [x] les blocs conditionnels doivent afficher la même icone de repli que celle utilisée sur le bloc paramêtre
 [x] les boutons renommer / cloner / supprimer doivent s’afficher juste à droite du texte
 [x] les zones de valeur retour doivent toutes êtres évaluées. les valeurs erronées doivent être mentionnées par "Erreur" en rouge et celles qui sont vides doivent être mentionnées par "N/A" en gris. les blocs désactivés ne doivent pas être évalués
-[ ] quand une formule est en erreur, le survol de la zone de valeur permet d’afficher l’erreur complète dans une infobulle
+[x] quand une formule est en erreur, le survol de la zone de valeur permet d’afficher l’erreur complète dans une infobulle
 
 ## branche filter
 

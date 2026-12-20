@@ -11,6 +11,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SimHub.Plugins;
 using SimHub.Plugins.OutputPlugins.Dash.GLCDTemplating;
+using SimHub.Plugins.OutputPlugins.Dash.TemplatingCommon;
 using SimHub.Plugins.ProfilesCommon;
 using User.BDHEnhancedControls;
 
@@ -215,6 +216,7 @@ internal static class Program
         settings.CurrentProfile = first;
         var engine = typeof(BDHEnhancedControlsPlugin).GetField("_formulaEngine", flags);
         engine.SetValue(plugin, Activator.CreateInstance(engine.FieldType));
+        typeof(BDHEnhancedControlsPlugin).GetMethod("AttachFormulaDiagnostics", flags).Invoke(plugin, null);
 
         var evaluateNumeric = typeof(BDHEnhancedControlsPlugin).GetMethod("EvaluateConditionalNumeric", flags);
         var emptyFormulaPlugin = new BDHEnhancedControlsPlugin();
@@ -311,9 +313,85 @@ internal static class Program
             "Previewing later returns must preserve the first result and skip disabled subtrees.");
         var isReturned = typeof(ConditionBlock).GetField("IsReturned", flags);
         var valueError = typeof(ConditionBlock).GetField("ValueError", flags);
+        var errorDetails = typeof(ConditionBlock).GetField("ValueErrorDetails", flags);
         Require((bool)isReturned.GetValue(winningLeaf) && !(bool)isReturned.GetValue(laterLeaf) &&
-            (bool)valueError.GetValue(invalidLeaf),
+            (bool)valueError.GetValue(invalidLeaf) &&
+            ((string)errorDetails.GetValue(invalidLeaf)).Contains("finite number"),
             "Returned, previewed, and invalid values must retain distinct states.");
+        string formulaDiagnostic = null;
+        var formulaEngine = (NCalcEngineBase)engine.GetValue(plugin);
+        EventHandler<SimHub.Plugins.OutputPlugins.Dash.TemplatingCommon.ErrorEventArgs> errorHandler =
+            (sender, args) => formulaDiagnostic = args.Message;
+        formulaEngine.OnError += errorHandler;
+        try
+        {
+            invalidLeaf.ReturnFormula = new ExpressionValue("1 + )", Interpreter.NCalc);
+            evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue });
+            Require(!string.IsNullOrWhiteSpace(formulaDiagnostic), "The SimHub engine did not provide a formula diagnostic.");
+            Require((bool)valueError.GetValue(invalidLeaf) && (string)errorDetails.GetValue(invalidLeaf) == formulaDiagnostic,
+                "The complete NCalc diagnostic was not saved on the failing block.");
+            string previousDiagnostic = formulaDiagnostic;
+            formulaDiagnostic = null;
+            evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue });
+            Require((bool)valueError.GetValue(invalidLeaf) && (string)errorDetails.GetValue(invalidLeaf) == previousDiagnostic,
+                "The NCalc diagnostic must survive the engine's repeated-error suppression.");
+            formulaDiagnostic = null;
+            invalidLeaf.ReturnFormula = new ExpressionValue("return (", Interpreter.Javascript);
+            evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue });
+            Require((bool)valueError.GetValue(invalidLeaf) && !string.IsNullOrWhiteSpace(formulaDiagnostic) &&
+                (string)errorDetails.GetValue(invalidLeaf) == formulaDiagnostic && formulaDiagnostic.Contains("Expression (JS)"),
+                "The JavaScript diagnostic was not saved on the failing block.");
+            previousDiagnostic = formulaDiagnostic;
+            evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue });
+            Require((bool)valueError.GetValue(invalidLeaf) && (string)errorDetails.GetValue(invalidLeaf) == previousDiagnostic,
+                "The JavaScript diagnostic must survive repeated evaluation.");
+            invalidLeaf.ReturnFormula = new ExpressionValue("234", Interpreter.NCalc);
+            evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue });
+            Require(!(bool)valueError.GetValue(invalidLeaf) && errorDetails.GetValue(invalidLeaf) == null &&
+                (int)effectiveValue.GetValue(invalidLeaf) == 234,
+                "Correcting a formula must clear its previous diagnostic.");
+        }
+        finally { formulaEngine.OnError -= errorHandler; }
+        var precheckedFormula = new ExpressionValue("7 + )", Interpreter.NCalc);
+        formulaEngine.ParseValue(precheckedFormula, () => "BDH Active Shifter - Enhanced Controls: Spring Strength");
+        var findDiagnostic = typeof(BDHEnhancedControlsPlugin).GetMethod("FindRecentFormulaDiagnostic", flags);
+        Require(findDiagnostic.Invoke(plugin, new object[] { "Grinding Strength", precheckedFormula }) == null &&
+            findDiagnostic.Invoke(plugin, new object[] { "Spring Strength", new ExpressionValue("70 + )", Interpreter.NCalc) }) == null,
+            "A cached diagnostic must not leak to a different parameter or expression.");
+        invalidLeaf.ReturnFormula = precheckedFormula;
+        evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue });
+        Require((bool)valueError.GetValue(invalidLeaf) && ((string)errorDetails.GetValue(invalidLeaf)).Contains("7 + )"),
+            "A diagnostic emitted before block evaluation must remain available for the tooltip.");
+        var invalidCondition = new ConditionBlock
+        {
+            Kind = ConditionBlockKind.Conditional,
+            ConditionFormula = new ExpressionValue("2 + )", Interpreter.NCalc)
+        };
+        invalidCondition.Children.Add(new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 800 });
+        nestedValue.Blocks.Clear();
+        nestedValue.Blocks.Add(invalidCondition);
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue }) == 123 &&
+            (bool)valueError.GetValue(invalidCondition) &&
+            ((string)errorDetails.GetValue(invalidCondition)).Contains("2 + )"),
+            "An invalid condition must report its diagnostic and preserve the fallback.");
+        invalidCondition.ConditionFormula = new ExpressionValue("true", Interpreter.NCalc);
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue }) == 800 &&
+            !(bool)valueError.GetValue(invalidCondition) && errorDetails.GetValue(invalidCondition) == null,
+            "Correcting a condition must clear its previous diagnostic.");
+        Require(!JsonConvert.SerializeObject(nestedValue).Contains("ValueErrorDetails"),
+            "Transient formula diagnostics must not be serialized into profiles.");
+        var invalidBoolean = new ConditionBlock
+        {
+            Kind = ConditionBlockKind.ReturnValue,
+            ReturnMode = ReturnValueMode.Formula,
+            ReturnFormula = new ExpressionValue("'not a boolean'", Interpreter.NCalc)
+        };
+        var invalidBooleanSetting = new ConditionalValue { AutoUpdateEnabled = true, DefaultBoolean = false };
+        invalidBooleanSetting.Blocks.Add(invalidBoolean);
+        Require(!(bool)evaluateBoolean.Invoke(plugin, new object[] { "Haptics", invalidBooleanSetting }) &&
+            (bool)valueError.GetValue(invalidBoolean) &&
+            ((string)errorDetails.GetValue(invalidBoolean)).Contains("true, false, 1 or 0"),
+            "An invalid boolean return must expose its expected value types.");
 
         var previewPlugin = new BDHEnhancedControlsPlugin();
         var previewState = (DynamicSettings)typeof(BDHEnhancedControlsPlugin).GetField("_dynamicSettings", flags).GetValue(previewPlugin);

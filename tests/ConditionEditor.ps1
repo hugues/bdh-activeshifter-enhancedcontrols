@@ -676,6 +676,7 @@ if ($null -eq $leafValueLabel -or $leafValueLabel.Text -ne 'N/A' -or $leafValueB
 $effectiveValueField = $conditionBlockType.GetField('EffectiveValue', $flags)
 $isReturnedField = $conditionBlockType.GetField('IsReturned', $flags)
 $valueErrorField = $conditionBlockType.GetField('ValueError', $flags)
+$errorDetailsField = $conditionBlockType.GetField('ValueErrorDetails', $flags)
 $isEmptyField = $conditionBlockType.GetField('IsEmptyValue', $flags)
 $refreshReturnValues = $pluginType.GetMethod('RefreshConditionReturnValueLabels', $flags)
 $effectiveValueField.SetValue($group, [int]345)
@@ -709,14 +710,31 @@ if ($leafValueLabel.Text -ne 'Enabled' -or $leafValueBox.Background.Opacity -ne 
     throw 'A previewed value must not be highlighted as the applied return.'
 }
 $valueErrorField.SetValue($leaf, $true)
+$errorDetailsField.SetValue($leaf, "Full formula error`nDetails on a second line")
 $refreshReturnValues.Invoke($plugin, @())
-if ($leafValueLabel.Text -ne 'Error' -or $leafValueLabel.Foreground -ne [System.Windows.Media.Brushes]::Red) {
+if ($leafValueLabel.Text -ne 'Error' -or $leafValueLabel.Foreground -ne [System.Windows.Media.Brushes]::Red -or
+    $leafValueBox.ToolTip -isnot [System.Windows.Controls.ToolTip] -or
+    $leafValueBox.ToolTip.Content.Content.Text -ne "Full formula error`nDetails on a second line") {
     throw 'A return-value error must be shown in red.'
 }
+$errorTooltip = $leafValueBox.ToolTip
+$refreshReturnValues.Invoke($plugin, @())
+if (-not [object]::ReferenceEquals($errorTooltip, $leafValueBox.ToolTip)) {
+    throw 'Refreshing an unchanged formula error must not replace its visible tooltip.'
+}
 $valueErrorField.SetValue($leaf, $false)
+$valueErrorField.SetValue($group, $true)
+$errorDetailsField.SetValue($group, 'Full condition error')
+$refreshReturnValues.Invoke($plugin, @())
+if ($groupValueLabel.Text -ne 'Error' -or $groupValueBox.ToolTip -isnot [System.Windows.Controls.ToolTip] -or
+    $groupValueBox.ToolTip.Content.Content.Text -ne 'Full condition error') {
+    throw 'An invalid condition must expose its full diagnostic in the value tooltip.'
+}
+$valueErrorField.SetValue($group, $false)
 $isEmptyField.SetValue($leaf, $true)
 $refreshReturnValues.Invoke($plugin, @())
-if ($leafValueLabel.Text -ne 'N/A' -or $leafValueLabel.Foreground -ne [System.Windows.Media.Brushes]::Gray) {
+if ($leafValueLabel.Text -ne 'N/A' -or $leafValueLabel.Foreground -ne [System.Windows.Media.Brushes]::Gray -or
+    $leafValueBox.ToolTip -isnot [string]) {
     throw 'An empty return value must be shown as N/A in gray.'
 }
 $isEmptyField.SetValue($leaf, $false)

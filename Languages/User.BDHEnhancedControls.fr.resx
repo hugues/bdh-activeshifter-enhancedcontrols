@@ -31,6 +31,10 @@
   <data name="BDHEnhancedControls_Unavailable" xml:space="preserve"><value>Indisponible</value></data>
   <data name="BDHEnhancedControls_ValueError" xml:space="preserve"><value>Erreur</value></data>
   <data name="BDHEnhancedControls_ValueNotAvailable" xml:space="preserve"><value>N/A</value></data>
+  <data name="BDHEnhancedControls_ConditionFormulaExpected" xml:space="preserve"><value>La condition doit retourner true, false, 1 ou 0.</value></data>
+  <data name="BDHEnhancedControls_BooleanFormulaExpected" xml:space="preserve"><value>La formule de retour doit produire true, false, 1 ou 0.</value></data>
+  <data name="BDHEnhancedControls_NumericFormulaExpected" xml:space="preserve"><value>La formule de retour doit produire un nombre fini.</value></data>
+  <data name="BDHEnhancedControls_FormulaEvaluationFailed" xml:space="preserve"><value>L'évaluation de la formule a échoué.</value></data>
   <data name="BDHEnhancedControls_ActiveShifterMissing" xml:space="preserve"><value>Le plugin officiel BDH Active Shifter n'a pas pu être chargé. Installez-le et redémarrez SimHub. Consultez le journal SimHub pour plus de détails.</value></data>
   <data name="BDHEnhancedControls_Enabled" xml:space="preserve"><value>Activé</value></data>
   <data name="BDHEnhancedControls_Disabled" xml:space="preserve"><value>Désactivé</value></data>

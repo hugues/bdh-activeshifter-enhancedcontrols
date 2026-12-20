@@ -8,6 +8,7 @@ using SimHub.Plugins.Styles;
 using SimHub.Plugins.UI;
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
@@ -60,6 +61,8 @@ namespace User.BDHEnhancedControls
         private volatile bool _disconnectedWarningReported;
         private DynamicSettings _dynamicSettings = new DynamicSettings();
         private NCalcEngineBase _formulaEngine;
+        private readonly ConcurrentQueue<KeyValuePair<DateTime, string>> _recentFormulaDiagnostics =
+            new ConcurrentQueue<KeyValuePair<DateTime, string>>();
         private bool _dynamicSendPending;
         private long _dynamicSendVersion;
         private readonly HashSet<string> _pendingManualValues = new HashSet<string>();
@@ -661,6 +664,7 @@ namespace User.BDHEnhancedControls
             _dynamicSettings = this.ReadCommonSettings("DynamicSettings", () => new DynamicSettings());
             _dynamicSettings.EnsureDefaults();
             _formulaEngine = new NCalcEngineBase { UseCache = false };
+            AttachFormulaDiagnostics();
             InitializeNativeProfiles();
 
             RegisterSettingProperty("BdhPluginAvailable", _ => true, false);
@@ -2047,6 +2051,7 @@ namespace User.BDHEnhancedControls
                 ToolTip = SLoc.GetValue("BDHEnhancedControls_EffectiveReturnValue", "Effective return value"),
                 Child = returnValueContent
             };
+            ToolTipService.SetShowDuration(returnValueBox, 60000);
             _conditionReturnValueLabels[block] = returnValueLabel;
             UpdateConditionReturnValue(block, returnValueLabel);
             Grid.SetColumn(returnValueBox, 4);
@@ -2640,6 +2645,27 @@ namespace User.BDHEnhancedControls
             if (box == null)
             {
                 return;
+            }
+            if (block.ValueError && !string.IsNullOrWhiteSpace(block.ValueErrorDetails))
+            {
+                if (!(box.ToolTip is ToolTip tip) || !(tip.Content is ScrollViewer scroll) || !(scroll.Content is TextBlock detail))
+                {
+                    detail = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxWidth = 560 };
+                    scroll = new ScrollViewer
+                    {
+                        Content = detail,
+                        MaxHeight = 360,
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+                    };
+                    tip = new ToolTip { Content = scroll };
+                    box.ToolTip = tip;
+                }
+                if (detail.Text != block.ValueErrorDetails) detail.Text = block.ValueErrorDetails;
+            }
+            else if (!(box.ToolTip is string))
+            {
+                box.ToolTip = SLoc.GetValue("BDHEnhancedControls_EffectiveReturnValue", "Effective return value");
             }
             if (block.ValueError || unavailable || !block.IsReturned)
             {
@@ -3338,10 +3364,23 @@ namespace User.BDHEnhancedControls
                     bool matches = block.ConditionFormula == null || block.ConditionFormula.ExpressionIsNullOrWhiteSpace;
                     if (!matches)
                     {
-                        object predicate = EvaluateFormula(name, block.ConditionFormula);
-                        matches = predicate is bool predicateBoolean
-                            ? predicateBoolean
-                            : TryNumericValue(predicate, out double predicateNumber) && predicateNumber == 1;
+                        object predicate = EvaluateFormulaWithDiagnostics(name, block.ConditionFormula, out string diagnostic);
+                        if (!string.IsNullOrWhiteSpace(diagnostic))
+                        {
+                            SetBlockFormulaError(name, block, block.ConditionFormula, diagnostic,
+                                SLoc.GetValue("BDHEnhancedControls_ConditionFormulaExpected", "Condition formula must return true, false, 1 or 0."));
+                            continue;
+                        }
+                        if (predicate is bool predicateBoolean) matches = predicateBoolean;
+                        else if (TryNumericValue(predicate, out double predicateNumber) && (predicateNumber == 0 || predicateNumber == 1))
+                            matches = predicateNumber == 1;
+                        else
+                        {
+                            string expected = SLoc.GetValue("BDHEnhancedControls_ConditionFormulaExpected", "Condition formula must return true, false, 1 or 0.");
+                            SetBlockFormulaError(name, block, block.ConditionFormula, predicate == null ? null : expected, expected);
+                            continue;
+                        }
+                        ClearBlockFormulaError(block);
                     }
                     if (!matches)
                     {
@@ -3386,12 +3425,11 @@ namespace User.BDHEnhancedControls
                 return true;
             }
 
-            object result;
-            try { result = EvaluateFormula(name, block.ReturnFormula); }
-            catch (Exception exception)
+            object result = EvaluateFormulaWithDiagnostics(name, block.ReturnFormula, out string diagnostic);
+            if (!string.IsNullOrWhiteSpace(diagnostic))
             {
-                block.ValueError = true;
-                ReportFormulaError(name, block, exception.Message);
+                SetBlockFormulaError(name, block, block.ReturnFormula, diagnostic,
+                    SLoc.GetValue("BDHEnhancedControls_FormulaEvaluationFailed", "Formula evaluation failed."));
                 return false;
             }
             if (expectsBoolean)
@@ -3400,6 +3438,7 @@ namespace User.BDHEnhancedControls
                 {
                     value = resultBoolean;
                     block.EffectiveValue = value;
+                    ClearBlockFormulaError(block);
                     return true;
                 }
                 if (TryNumericValue(result, out double booleanNumber) &&
@@ -3407,22 +3446,103 @@ namespace User.BDHEnhancedControls
                 {
                     value = booleanNumber == 1;
                     block.EffectiveValue = value;
+                    ClearBlockFormulaError(block);
                     return true;
                 }
-                ReportFormulaError(name, block, "return formula expected true, false, 1 or 0");
+                string expected = SLoc.GetValue("BDHEnhancedControls_BooleanFormulaExpected", "Return formula must produce true, false, 1 or 0.");
+                SetBlockFormulaError(name, block, block.ReturnFormula, result == null ? null : expected, expected);
             }
             else if (TryNumericValue(result, out double numericValue))
             {
                 value = Clamp((int)Math.Round(numericValue, MidpointRounding.AwayFromZero));
                 block.EffectiveValue = value;
+                ClearBlockFormulaError(block);
                 return true;
             }
             else
             {
-                ReportFormulaError(name, block, "return formula expected a finite number");
+                string expected = SLoc.GetValue("BDHEnhancedControls_NumericFormulaExpected", "Return formula must produce a finite number.");
+                SetBlockFormulaError(name, block, block.ReturnFormula, result == null ? null : expected, expected);
             }
-            block.ValueError = true;
             return false;
+        }
+
+        private object EvaluateFormulaWithDiagnostics(string name, ExpressionValue formula, out string diagnostic)
+        {
+            string captured = null;
+            string expression = formula?.Expression;
+            EventHandler<SimHub.Plugins.OutputPlugins.Dash.TemplatingCommon.ErrorEventArgs> handler = (sender, args) =>
+            {
+                if (!string.IsNullOrEmpty(args.Message) && !string.IsNullOrEmpty(expression) &&
+                    args.Message.IndexOf(expression, StringComparison.Ordinal) >= 0)
+                    captured = string.IsNullOrEmpty(captured) ? args.Message : captured + Environment.NewLine + args.Message;
+            };
+            try
+            {
+                _formulaEngine.OnError += handler;
+                return EvaluateFormula(name, formula);
+            }
+            catch (Exception exception)
+            {
+                captured = exception.ToString();
+                return null;
+            }
+            finally
+            {
+                if (_formulaEngine != null) _formulaEngine.OnError -= handler;
+                diagnostic = captured;
+            }
+        }
+
+        private void AttachFormulaDiagnostics()
+        {
+            _formulaEngine.OnError += (sender, args) =>
+            {
+                if (string.IsNullOrWhiteSpace(args.Message)) return;
+                _recentFormulaDiagnostics.Enqueue(new KeyValuePair<DateTime, string>(DateTime.UtcNow, args.Message));
+                while (_recentFormulaDiagnostics.Count > 128)
+                    _recentFormulaDiagnostics.TryDequeue(out KeyValuePair<DateTime, string> ignored);
+            };
+        }
+
+        private string FindRecentFormulaDiagnostic(string name, ExpressionValue formula)
+        {
+            if (formula == null || string.IsNullOrEmpty(formula.Expression)) return null;
+            var diagnostics = _recentFormulaDiagnostics.ToArray();
+            DateTime cutoff = DateTime.UtcNow.AddSeconds(-35);
+            string expressionMarker = formula.Interpreter == Interpreter.Javascript ? "Expression (JS) " : "Expression ";
+            expressionMarker += formula.Expression + " has generated an error";
+            for (int index = diagnostics.Length - 1; index >= 0; index--)
+            {
+                var entry = diagnostics[index];
+                if (entry.Key < cutoff) break;
+                if (entry.Value.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0 &&
+                    entry.Value.IndexOf(expressionMarker, StringComparison.Ordinal) >= 0)
+                    return entry.Value;
+            }
+            return null;
+        }
+
+        private void SetBlockFormulaError(string name, ConditionBlock block, ExpressionValue formula,
+            string diagnostic, string fallback)
+        {
+            bool sameFormula = block.ErrorExpression == formula?.Expression && block.ErrorInterpreter == formula?.Interpreter;
+            if (!sameFormula) block.ErrorReported = false;
+            block.ValueError = true;
+            block.ValueErrorDetails = !string.IsNullOrWhiteSpace(diagnostic) ? diagnostic
+                : sameFormula && !string.IsNullOrWhiteSpace(block.ValueErrorDetails) ? block.ValueErrorDetails
+                : FindRecentFormulaDiagnostic(name, formula) ?? fallback;
+            block.ErrorExpression = formula?.Expression;
+            block.ErrorInterpreter = formula?.Interpreter;
+            ReportFormulaError(name, block, block.ValueErrorDetails);
+        }
+
+        private static void ClearBlockFormulaError(ConditionBlock block)
+        {
+            block.ValueErrorDetails = null;
+            block.ErrorExpression = null;
+            block.ErrorInterpreter = null;
+            block.ErrorReported = false;
         }
 
         private void RefreshReturnValuePreviews(string name, ConditionalValue setting, bool expectsBoolean)
@@ -4375,6 +4495,9 @@ namespace User.BDHEnhancedControls
         internal bool ReturnValueEvaluated;
         internal bool IsEmptyValue;
         internal bool ValueError;
+        internal string ValueErrorDetails;
+        internal string ErrorExpression;
+        internal Interpreter? ErrorInterpreter;
         internal bool ErrorReported;
     }
 

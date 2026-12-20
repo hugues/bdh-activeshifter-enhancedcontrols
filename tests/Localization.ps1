@@ -29,7 +29,9 @@ try {
     $provider.LoadLanguages()
     $french = $provider.Languages | Where-Object { $_.Code -eq 'fr-FR' } | Select-Object -First 1
     $resources = [xml](Get-Content -LiteralPath $frenchSource -Raw -Encoding UTF8)
-    foreach ($key in @('BDHEnhancedControls_SettingsTab', 'BDHEnhancedControls_PropertiesTab')) {
+    foreach ($key in @('BDHEnhancedControls_SettingsTab', 'BDHEnhancedControls_PropertiesTab',
+        'BDHEnhancedControls_ConditionFormulaExpected', 'BDHEnhancedControls_BooleanFormulaExpected',
+        'BDHEnhancedControls_NumericFormulaExpected', 'BDHEnhancedControls_FormulaEvaluationFailed')) {
         $expected = ($resources.root.data | Where-Object { $_.name -ceq $key }).value
         if ($null -eq $french -or [string]::IsNullOrEmpty($expected) -or $french.GetValue($key) -cne $expected) {
             throw "SimHub did not load the French translation for $key."
