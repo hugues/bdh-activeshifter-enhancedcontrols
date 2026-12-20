@@ -17,7 +17,7 @@ changements requis pour la 0.8.2
 [x] l’ordre des éléments dans cette zone de titre doit être le suivant : bouton de repli, titre, boutons d’action (renommer / cloner / copier / supprimer) le cas échéant, espace vide, slide bar pour les valeurs numériques, boite de valeur retour courante, poignée de réordonnancement
 [x] les zones de saisie de valeur / fonctions doivent afficher les deux switches 123/fx sur leur droite, avec une mise en évidence de celui qui est actif
 [x] les zones d’affichage de la valeur courante doivent également afficher ces deux switches quand le bloc est replié.
-[ ] cliquer sur la boite de valeur courante ouvre l’éditeur de formule ou un popup de saisie de valeur numérique
+[x] cliquer sur la boite de valeur courante ouvre l’éditeur de formule ou un popup de saisie de valeur numérique
 [x] toutes les zones de saisie d’une valeur booléenne destinée à choisir entre l’état disabled/enabled doivent proposer une dropbox qui propose soit "Enabled" soit "Disabled" au lieu d’une simple case à cocher ou d’un toggle switch. exceptions : les toggle switch pour basculer entre le mode dynamique ou non ne doivent pas être modifiés, ainsi que les toggle switch pour activer/désactiver un bloc return/condition/etc
 [x] les blocs conditionnels doivent afficher la même icone de repli que celle utilisée sur le bloc paramêtre
 [x] les boutons renommer / cloner / supprimer doivent s’afficher juste à droite du texte

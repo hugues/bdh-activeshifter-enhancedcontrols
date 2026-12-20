@@ -2211,6 +2211,26 @@ namespace User.BDHEnhancedControls
             };
             Grid.SetColumn(formula, 0);
             formulaArea.Children.Add(formula);
+            var quickFormula = new FormulaPicker
+            {
+                Expression = formula.Expression,
+                NCalcEngine = _formulaEngine,
+                EditPropertyName = settingName + (block.Kind == ConditionBlockKind.Conditional ? "_BlockCondition" : "_BlockReturn"),
+                MinWidth = 220,
+                MinHeight = 30,
+                MaxHeight = 90
+            };
+            DependencyPropertyDescriptor.FromProperty(FormulaPickerBase.ExpressionProperty, typeof(FormulaPicker))
+                .AddValueChanged(quickFormula, (sender, args) =>
+                {
+                    if (!ReferenceEquals(formula.Expression, quickFormula.Expression)) formula.Expression = quickFormula.Expression;
+                });
+            DependencyPropertyDescriptor.FromProperty(FormulaPickerBase.ExpressionProperty, typeof(FormulaPicker))
+                .AddValueChanged(formula, (sender, args) =>
+                {
+                    if (!ReferenceEquals(quickFormula.Expression, formula.Expression)) quickFormula.Expression = formula.Expression;
+                });
+            UIElement quickFixedEditor = null;
 
             if (block.Kind == ConditionBlockKind.Conditional)
             {
@@ -2260,6 +2280,21 @@ namespace User.BDHEnhancedControls
                         }
                     };
                     fixedEditor = selector;
+                    var quickSelector = new ComboBox { MinWidth = 120 };
+                    quickSelector.Items.Add(SLoc.GetValue("BDHEnhancedControls_Disabled", "Disabled"));
+                    quickSelector.Items.Add(SLoc.GetValue("BDHEnhancedControls_Enabled", "Enabled"));
+                    quickSelector.SelectedIndex = block.FixedBoolean ? 1 : 0;
+                    quickSelector.SelectionChanged += (sender, args) =>
+                    {
+                        if (quickSelector.SelectedIndex >= 0 && selector.SelectedIndex != quickSelector.SelectedIndex)
+                            selector.SelectedIndex = quickSelector.SelectedIndex;
+                    };
+                    selector.SelectionChanged += (sender, args) =>
+                    {
+                        if (quickSelector.SelectedIndex != selector.SelectedIndex)
+                            quickSelector.SelectedIndex = selector.SelectedIndex;
+                    };
+                    quickFixedEditor = quickSelector;
                 }
                 else
                 {
@@ -2286,6 +2321,27 @@ namespace User.BDHEnhancedControls
                     };
                     fixedEditor = numeric;
                     numericReturnEditor = numeric;
+                    var quickNumeric = new NumericUpDown
+                    {
+                        Value = block.FixedValue,
+                        Minimum = MinimumSetting,
+                        Maximum = MaximumSetting,
+                        Interval = AdjustmentStep,
+                        StringFormat = "F0",
+                        MinWidth = 120,
+                        Height = 28
+                    };
+                    quickNumeric.ValueChanged += (sender, args) =>
+                    {
+                        if (args.NewValue.HasValue && numeric.Value != args.NewValue.Value)
+                            numeric.Value = args.NewValue.Value;
+                    };
+                    numeric.ValueChanged += (sender, args) =>
+                    {
+                        if (args.NewValue.HasValue && quickNumeric.Value != args.NewValue.Value)
+                            quickNumeric.Value = args.NewValue.Value;
+                    };
+                    quickFixedEditor = quickNumeric;
                 }
                 Grid.SetColumn(fixedEditor, 0);
                 leafRow.Children.Add(fixedEditor);
@@ -2326,6 +2382,25 @@ namespace User.BDHEnhancedControls
                 updateMode();
                 root.Children.Add(leafRow);
             }
+
+            var valuePopup = new Popup { PlacementTarget = returnValueBox, Placement = PlacementMode.Bottom, StaysOpen = false };
+            var popupBorder = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(46, 46, 46)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(82, 82, 82)),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(6)
+            };
+            valuePopup.Child = popupBorder;
+            title.Children.Add(valuePopup);
+            returnValueBox.Cursor = Cursors.Hand;
+            returnValueBox.MouseLeftButtonDown += (sender, args) =>
+            {
+                popupBorder.Child = block.Kind == ConditionBlockKind.ReturnValue && block.ReturnMode == ReturnValueMode.Fixed
+                    ? quickFixedEditor : quickFormula;
+                valuePopup.IsOpen = true;
+                args.Handled = true;
+            };
 
             card.PreviewMouseLeftButtonDown += (sender, args) =>
             {

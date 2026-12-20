@@ -612,6 +612,20 @@ if (-not $leaf.IsExpanded -or $leafEditor.Visibility -ne [System.Windows.Visibil
 $leafValueBox = $leafTitle.Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }
+$leafPopup = $leafTitle.Children | Where-Object { $_ -is [System.Windows.Controls.Primitives.Popup] }
+$valueClick = New-Object System.Windows.Input.MouseButtonEventArgs(
+    [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
+$valueClick.RoutedEvent = [System.Windows.UIElement]::MouseLeftButtonDownEvent
+$leafValueBox.RaiseEvent($valueClick)
+$quickNumeric = $leafPopup.Child.Child
+if (-not $valueClick.Handled -or $quickNumeric.GetType().Name -ne 'NumericUpDown') {
+    throw 'Clicking a fixed return value must open its numeric editor.'
+}
+$quickNumeric.Value = 625
+if ($leaf.FixedValue -ne 625 -or $leafFixedInput.Value -ne 625 -or $leafSlider.Value -ne 625) {
+    throw 'Editing a quick numeric return must update the model and both editors.'
+}
+$leafFixedInput.Value = 750
 $leafValueLabel = $leafValueBox.Child
 if ($null -eq $leafValueLabel -or $leafValueLabel.Text -ne '' -or $leafValueBox.Width -ne 78) {
     throw 'An unevaluated return-value block must show an empty value box.'
@@ -719,6 +733,26 @@ $secondFormula.Expression = [Activator]::CreateInstance($expressionType,
 if ($secondLeaf.ReturnFormula.Expression -ne '[Gear] * 100') {
     throw 'Editing a return-value formula did not update the model.'
 }
+$secondTitle = $secondLeafCard.Child.Children[0]
+$secondValueBox = $secondTitle.Children | Where-Object {
+    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+}
+$secondPopup = $secondTitle.Children | Where-Object { $_ -is [System.Windows.Controls.Primitives.Popup] }
+$formulaClick = New-Object System.Windows.Input.MouseButtonEventArgs(
+    [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
+$formulaClick.RoutedEvent = [System.Windows.UIElement]::MouseLeftButtonDownEvent
+$secondValueBox.RaiseEvent($formulaClick)
+$quickFormula = $secondPopup.Child.Child
+if (-not $formulaClick.Handled -or -not $formulaType.IsInstanceOfType($quickFormula)) {
+    throw 'Clicking a formula return value must open its formula editor.'
+}
+$quickFormula.Expression = [Activator]::CreateInstance($expressionType,
+    [object[]]@('[Gear] * 50', [Enum]::Parse($interpreterType, 'NCalc')))
+if ($secondLeaf.ReturnFormula.Expression -ne '[Gear] * 50' -or $secondFormula.Expression.Expression -ne '[Gear] * 50') {
+    throw 'The quick formula editor must synchronize the model and normal editor.'
+}
+$secondFormula.Expression = [Activator]::CreateInstance($expressionType,
+    [object[]]@('[Gear] * 100', [Enum]::Parse($interpreterType, 'NCalc')))
 Click-Button $secondNumericMode
 if ($secondLeaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed') -or
     $secondNumericMode.Background.Opacity -ne 0.5) {
@@ -1116,6 +1150,22 @@ if (-not $boolReturn.FixedBoolean -or $boolReturnFixed.SelectedIndex -ne 1 -or
     $boolReturn.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed') -or
     $boolReturn.ReturnFormula.Expression -ne 'true') {
     throw 'Switching a boolean return back to fixed mode must preserve both values.'
+}
+$boolTitle = $boolSection.Children[1].Child.Children[0].Child.Children[0]
+$boolValueBox = $boolTitle.Children | Where-Object {
+    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+}
+$boolPopup = $boolTitle.Children | Where-Object { $_ -is [System.Windows.Controls.Primitives.Popup] }
+$boolClick = New-Object System.Windows.Input.MouseButtonEventArgs(
+    [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
+$boolClick.RoutedEvent = [System.Windows.UIElement]::MouseLeftButtonDownEvent
+$boolValueBox.RaiseEvent($boolClick)
+if (-not $boolClick.Handled -or $boolPopup.Child.Child -isnot [System.Windows.Controls.ComboBox]) {
+    throw 'Clicking a boolean return value must open its Enabled/Disabled selector.'
+}
+$boolPopup.Child.Child.SelectedIndex = 0
+if ($boolReturn.FixedBoolean -or $boolReturnFixed.SelectedIndex -ne 0) {
+    throw 'The quick boolean selector must update the model and normal editor.'
 }
 
 $scrollContent = New-Object System.Windows.Controls.StackPanel
