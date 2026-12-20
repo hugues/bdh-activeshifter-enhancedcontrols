@@ -50,8 +50,9 @@ internal static class Program
             "0.8.1 release installer");
         Assert(release081.NewerInstallerUrl("0.8.1") == null, "0.8.1 is up to date");
         var release082 = ReleaseInfo.Parse(json.Replace("0.5.5.11", "0.8.2"));
-        Assert(release082.NewerInstallerUrl("0.8.1.4") == Url.Replace("0.5.5.11", "0.8.2"),
-            "0.8.2 is newer than the 0.8.1.4 test build");
+        Assert(release082.NewerInstallerUrl("0.8.1") == Url.Replace("0.5.5.11", "0.8.2"),
+            "0.8.2 is newer than 0.8.1");
+        Assert(release082.NewerInstallerUrl("0.8.2") == null, "0.8.2 is up to date");
         Console.WriteLine("Release information tests passed.");
     }
 

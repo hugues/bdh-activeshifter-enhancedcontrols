@@ -48,7 +48,10 @@ $fetch = [Func[System.Threading.Tasks.Task[string]]] {
     return $responses.Dequeue()
 }
 $plugin = [Activator]::CreateInstance($pluginType)
-$panel = $pluginType.GetMethod('CreateInformationsPanel', $flags).Invoke($plugin, [object[]]@($null, $fetch))
+$createInformations = $pluginType.GetMethods($flags) | Where-Object {
+    $_.Name -eq 'CreateInformationsPanel' -and $_.GetParameters().Count -eq 3
+} | Select-Object -First 1
+$panel = $createInformations.Invoke($plugin, [object[]]@($null, $fetch, '0.8.1.4'))
 $section = $panel.Children[1]
 $latest = $section.Children[1]
 $check = $section.Children[2]

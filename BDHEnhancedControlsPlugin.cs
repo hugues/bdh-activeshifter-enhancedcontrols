@@ -46,7 +46,7 @@ namespace User.BDHEnhancedControls
         private static readonly object ConditionAddButtonTag = new object();
         private static readonly Dictionary<string, ConditionBlockDragPayload> ConditionBlockDragPayloads =
             new Dictionary<string, ConditionBlockDragPayload>();
-        private const string PluginVersion = "0.8.1.4";
+        private const string PluginVersion = "0.8.2";
         private const string CompatibleVersionPattern = "0.5";
         private const string GitHubApiUrl = "https://api.github.com/repos/hugues/bdh-activeshifter-enhancedcontrols";
         private const string GitHubRepoUrl = "https://github.com/hugues/bdh-activeshifter-enhancedcontrols";
@@ -136,6 +136,11 @@ namespace User.BDHEnhancedControls
 
         private Panel CreateInformationsPanel(PluginManager pluginManager, Func<Task<string>> fetchLatestRelease)
         {
+            return CreateInformationsPanel(pluginManager, fetchLatestRelease, PluginVersion);
+        }
+
+        private Panel CreateInformationsPanel(PluginManager pluginManager, Func<Task<string>> fetchLatestRelease, string localVersionOverride)
+        {
             var panel = new StackPanel { Margin = new Thickness(24), MinWidth = 760 };
 
             // Version locale du plugin
@@ -148,7 +153,7 @@ namespace User.BDHEnhancedControls
             };
             var localVersionValue = new TextBlock
             {
-                Text = PluginVersion,
+                Text = localVersionOverride,
                 Foreground = new SolidColorBrush(Colors.Green),
                 FontSize = 14
             };
@@ -209,7 +214,7 @@ namespace User.BDHEnhancedControls
                 }
             };
             checkUpdatesButton.Click += async (sender, args) =>
-                await CheckForUpdates(latestVersionValue, checkUpdatesButton, downloadButton, fetchLatestRelease);
+                await CheckForUpdates(latestVersionValue, checkUpdatesButton, downloadButton, fetchLatestRelease, localVersionOverride);
             latestVersionSection.Children.Add(downloadButton);
             panel.Children.Add(latestVersionSection);
 
@@ -279,7 +284,7 @@ namespace User.BDHEnhancedControls
             linkSection.Children.Add(linkText);
             panel.Children.Add(linkSection);
 
-            _ = CheckForUpdates(latestVersionValue, checkUpdatesButton, downloadButton, fetchLatestRelease);
+            _ = CheckForUpdates(latestVersionValue, checkUpdatesButton, downloadButton, fetchLatestRelease, localVersionOverride);
             LoadOfficialPluginInformation(officialPluginValue, pluginManager);
 
             return panel;
@@ -298,6 +303,13 @@ namespace User.BDHEnhancedControls
             TextBlock latestVersionBlock, Button checkButton, Button downloadButton,
             Func<Task<string>> fetchLatestRelease)
         {
+            await CheckForUpdates(latestVersionBlock, checkButton, downloadButton, fetchLatestRelease, PluginVersion);
+        }
+
+        private async Task CheckForUpdates(
+            TextBlock latestVersionBlock, Button checkButton, Button downloadButton,
+            Func<Task<string>> fetchLatestRelease, string localVersionOverride)
+        {
             if (!checkButton.IsEnabled)
             {
                 return;
@@ -313,10 +325,10 @@ namespace User.BDHEnhancedControls
                 Version latestVersion;
                 Version localVersion;
                 if (release == null || !ReleaseInfo.TryParseVersion(release.TagName, out latestVersion) ||
-                    !ReleaseInfo.TryParseVersion(PluginVersion, out localVersion))
+                    !ReleaseInfo.TryParseVersion(localVersionOverride, out localVersion))
                     throw new FormatException("Invalid release version.");
 
-                var installerUrl = release.NewerInstallerUrl(PluginVersion);
+                var installerUrl = release.NewerInstallerUrl(localVersionOverride);
                 latestVersionBlock.Dispatcher.Invoke(() =>
                 {
                     latestVersionBlock.Text = release.TagName.TrimStart('v', 'V');
