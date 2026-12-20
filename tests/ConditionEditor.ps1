@@ -61,20 +61,20 @@ if ($details.ColumnDefinitions[0].Width.Value -ne 1 -or
     $details.ColumnDefinitions[1].Width.Value -ne 3) {
     throw 'The settings and bindings columns must use the compact 1:3 layout.'
 }
-if ($parameterHeader.ColumnDefinitions[3].Width.Value -ne 36 -or
-    $parameterHeader.ColumnDefinitions[4].Width.Value -ne 66) {
+if ($parameterHeader.ColumnDefinitions[0].Width.Value -ne 28 -or
+    $parameterHeader.ColumnDefinitions[2].Width.Value -ne 66) {
     throw 'The right-aligned Auto-Update toggle must have its full width available.'
 }
-if ($parameterHeader.ColumnDefinitions[0].Width.Value -ne 3 -or
-    $parameterHeader.ColumnDefinitions[1].Width.Value -ne 1) {
+if ($parameterHeader.ColumnDefinitions[1].Width.Value -ne 3 -or
+    $parameterHeader.ColumnDefinitions[3].Width.Value -ne 1) {
     throw 'The slider must use one quarter of the flexible parameter header width.'
 }
 $autoUpdatePanel = $parameterHeader.Children | Where-Object {
-    $_ -is [System.Windows.Controls.StackPanel] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+    $_ -is [System.Windows.Controls.StackPanel] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 2
 }
 if ($null -eq $autoUpdatePanel -or $autoUpdatePanel.Children.Count -ne 1 -or
     $autoUpdatePanel.Children[0].Width + $autoUpdatePanel.Margin.Left + $autoUpdatePanel.Margin.Right -gt
-        $parameterHeader.ColumnDefinitions[4].Width.Value) {
+        $parameterHeader.ColumnDefinitions[2].Width.Value) {
     throw 'The parameter switch must fit entirely inside its dedicated column.'
 }
 $dynamicToggle = $autoUpdatePanel.Children[0]
@@ -130,12 +130,12 @@ $pluginType.GetMethod('AddDynamicEditor', $flags).Invoke($plugin, [object[]]@(
     $hapticsRefresh, $hapticsBindings.PSObject.BaseObject)) | Out-Null
 $hapticsSection = $hapticsParent.Children[0].Child.Children[1].Children[0].Children[0].Child
 $hapticsActions = $hapticsSection.Children[2]
-$hapticsFallback = $hapticsActions.Children | Where-Object { $_ -is [System.Windows.Controls.CheckBox] }
+$hapticsFallback = $hapticsActions.Children | Where-Object { $_ -is [System.Windows.Controls.ComboBox] }
 $hapticsSetting = $pluginType.GetField('_dynamicSettings', $flags).GetValue($plugin).Values['Haptics']
-$hapticsFallback.IsChecked = $true
-if (-not $hapticsSetting.DefaultBoolean) { throw 'The haptics fallback checkbox did not update its setting.' }
-$hapticsFallback.IsChecked = $false
-if ($hapticsSetting.DefaultBoolean) { throw 'The haptics fallback checkbox did not clear its setting.' }
+$hapticsFallback.SelectedIndex = 1
+if (-not $hapticsSetting.DefaultBoolean) { throw 'The haptics fallback selector did not update its setting.' }
+$hapticsFallback.SelectedIndex = 0
+if ($hapticsSetting.DefaultBoolean) { throw 'The haptics fallback selector did not clear its setting.' }
 function Click-Button($button) {
     $button.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Button]::ClickEvent)))
 }
@@ -490,6 +490,18 @@ $parameterHeader.Measure((New-Object System.Windows.Size(700, [double]::Positive
 $parameterHeader.Arrange((New-Object System.Windows.Rect(0, 0, 700, $parameterHeader.DesiredSize.Height)))
 $parameterSwitch = $autoUpdatePanel.Children[0]
 $parameterExpander = $parameterHeader.Children | Where-Object { $_.GetType().Name -eq 'SHExpander' }
+$parameterSlider = $parameterHeader.Children | Where-Object { $_ -is [System.Windows.Controls.Slider] }
+$parameterValue = $parameterHeader.Children | Where-Object {
+    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+}
+$parameterHandle = $parameterHeader.Children | Where-Object {
+    $_ -is [System.Windows.Controls.TextBlock] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 5
+}
+if ([System.Windows.Controls.Grid]::GetColumn($parameterExpander) -ne 0 -or
+    [System.Windows.Controls.Grid]::GetColumn($parameterSlider) -ne 3 -or
+    $null -eq $parameterValue -or $null -eq $parameterHandle) {
+    throw 'The parameter title must place the expander, slider, value and drag handle in order.'
+}
 $switchPosition = $parameterSwitch.TranslatePoint((New-Object System.Windows.Point(0, 0)), $parameterHeader)
 $expanderPosition = $parameterExpander.TranslatePoint((New-Object System.Windows.Point(0, 0)), $parameterHeader)
 if ($parameterSwitch.ActualWidth -lt 54 -or $parameterSwitch.ActualHeight -lt 28 -or
@@ -1039,14 +1051,14 @@ $boolSetting = $pluginType.GetField('_dynamicSettings', $flags).GetValue($boolPl
 Click-Button $boolToolbar.Children[0]
 $boolReturn = $boolSetting.Blocks[0]
 $boolReturnEditor = $boolSection.Children[1].Child.Children[0].Child.Children[1]
-$boolReturnFixed = $boolReturnEditor.Children | Where-Object { $_ -is [System.Windows.Controls.CheckBox] }
+$boolReturnFixed = $boolReturnEditor.Children | Where-Object { $_ -is [System.Windows.Controls.ComboBox] }
 $boolReturnMode = $boolReturnEditor.Children | Where-Object { $_.GetType().Name -eq 'SHButtonChromeless' }
 $boolReturnFormula = $boolReturnEditor.Children | Where-Object { $_ -is [System.Windows.Controls.Grid] } |
     ForEach-Object { $_.Children | Where-Object { $formulaType.IsInstanceOfType($_) } } | Select-Object -First 1
 if ($null -eq $boolReturnFixed -or $boolReturnMode.Content.Kind.ToString() -ne 'FunctionVariant') {
-    throw 'A boolean return must use a fixed checkbox with the same fx button.'
+    throw 'A boolean return must use a fixed selector with the same fx button.'
 }
-$boolReturnFixed.IsChecked = $true
+$boolReturnFixed.SelectedIndex = 1
 Click-Button $boolReturnMode
 if (-not $boolReturn.FixedBoolean -or $boolReturn.ReturnMode -ne [Enum]::Parse($returnMode, 'Formula') -or
     $boolReturnMode.Content.Kind.ToString() -ne 'Numeric' -or $boolReturnMode.ToolTip -ne 'Use fixed value') {
@@ -1055,7 +1067,7 @@ if (-not $boolReturn.FixedBoolean -or $boolReturn.ReturnMode -ne [Enum]::Parse($
 $boolReturnFormula.Expression = [Activator]::CreateInstance($expressionType,
     [object[]]@('true', [Enum]::Parse($interpreterType, 'NCalc')))
 Click-Button $boolReturnMode
-if (-not $boolReturn.FixedBoolean -or -not $boolReturnFixed.IsChecked -or
+if (-not $boolReturn.FixedBoolean -or $boolReturnFixed.SelectedIndex -ne 1 -or
     $boolReturn.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed') -or
     $boolReturn.ReturnFormula.Expression -ne 'true') {
     throw 'Switching a boolean return back to fixed mode must preserve both values.'

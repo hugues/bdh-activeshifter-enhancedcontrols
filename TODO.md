@@ -6,10 +6,10 @@ changements requis pour la 0.8.2
 
 ### blocs de paramètres
 [x] la slide bar dans le titre du bloc de paramêtre est trop grande. il faut réduire sa taille à environ 1/4 de la longueur totale
-[ ] la valeur courante du paramètre doit être affichée avec le même format que le bloc de valeur courante des les boites conditionnelles / return value
-[ ] cliquer sur cette boite permet d’ouvrir un éditeur numérique ou une liste enabled/disabled - en mode dynamique, ça change la valeur fallback. en mode manuel, ça change la valeur du paramètre.
-[ ] cette valeur doit être en surbrillance avec la couleur de mise en évidence seulement si elle est retournée par une des formules dynamiques
-[ ] l’ordre des éléments dans cette zone de titre doit être le suivant : bouton de repli, titre, espace vide, slide bar pour les valeurs numériques, boite de valeur retour courante, poignée de réordonnancement
+[x] la valeur courante du paramètre doit être affichée avec le même format que le bloc de valeur courante des les boites conditionnelles / return value
+[x] cliquer sur cette boite permet d’ouvrir un éditeur numérique ou une liste enabled/disabled - en mode dynamique, ça change la valeur fallback. en mode manuel, ça change la valeur du paramètre.
+[x] cette valeur doit être en surbrillance avec la couleur de mise en évidence seulement si elle est retournée par une des formules dynamiques
+[x] l’ordre des éléments dans cette zone de titre doit être le suivant : bouton de repli, titre, espace vide, slide bar pour les valeurs numériques, boite de valeur retour courante, poignée de réordonnancement
 [x] le bouton de switch dynamique/manuel doit être grisé quand aucune condition dynamique n’est présente
 
 ### blocs conditionnels / valeur retour
@@ -18,7 +18,7 @@ changements requis pour la 0.8.2
 [ ] les zones de saisie de valeur / fonctions doivent afficher les deux switches 123/fx sur leur droite, avec une mise en évidence de celui qui est actif
 [ ] les zones d’affichage de la valeur courante doivent également afficher ces deux switches quand le bloc est replié.
 [ ] cliquer sur la boite de valeur courante ouvre l’éditeur de formule ou un popup de saisie de valeur numérique
-[ ] toutes les zones de saisie d’une valeur booléenne destinée à choisir entre l’état disabled/enabled doivent proposer une dropbox qui propose soit "Enabled" soit "Disabled" au lieu d’une simple case à cocher ou d’un toggle switch. exceptions : les toggle switch pour basculer entre le mode dynamique ou non ne doivent pas être modifiés, ainsi que les toggle switch pour activer/désactiver un bloc return/condition/etc
+[x] toutes les zones de saisie d’une valeur booléenne destinée à choisir entre l’état disabled/enabled doivent proposer une dropbox qui propose soit "Enabled" soit "Disabled" au lieu d’une simple case à cocher ou d’un toggle switch. exceptions : les toggle switch pour basculer entre le mode dynamique ou non ne doivent pas être modifiés, ainsi que les toggle switch pour activer/désactiver un bloc return/condition/etc
 [ ] les blocs conditionnels doivent afficher la même icone de repli que celle utilisée sur le bloc paramêtre
 [ ] les boutons renommer / cloner / supprimer doivent s’afficher juste à droite du texte
 [ ] les zones de valeur retour doivent toutes êtres évaluées. les valeurs erronées doivent être mentionnées par "Erreur" en rouge et celles qui sont vides doivent être mentionnées par "N/A" en gris. les blocs désactivés ne doivent pas être évalués

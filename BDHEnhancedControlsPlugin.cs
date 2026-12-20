@@ -17,6 +17,7 @@ using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -1065,11 +1066,12 @@ namespace User.BDHEnhancedControls
             layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var heading = CreateSectionHeading(title);
             var header = new Grid();
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(66) });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(86) });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
             var expand = new SHExpander
             {
                 Header = string.Empty,
@@ -1099,7 +1101,7 @@ namespace User.BDHEnhancedControls
             expand.Collapsed += propagateParameterExpansion;
             System.Windows.Automation.AutomationProperties.SetName(expand, title + " - " +
                 SLoc.GetValue("BDHEnhancedControls_ExpandBlock", "Expand or collapse"));
-            Grid.SetColumn(expand, 3);
+            Grid.SetColumn(expand, 0);
             header.Children.Add(expand);
             heading.Margin = new Thickness(0, 0, 12, 0);
             heading.VerticalAlignment = VerticalAlignment.Center;
@@ -1124,11 +1126,10 @@ namespace User.BDHEnhancedControls
             };
             System.Windows.Automation.AutomationProperties.SetName(blockHandle,
                 title + " - " + SLoc.GetValue("BDHEnhancedControls_ReorderBlock", "Drag to reorder this block"));
-            var titlePanel = new DockPanel { LastChildFill = true };
-            DockPanel.SetDock(blockHandle, Dock.Left);
-            titlePanel.Children.Add(blockHandle);
-            titlePanel.Children.Add(heading);
-            header.Children.Add(titlePanel);
+            Grid.SetColumn(heading, 1);
+            header.Children.Add(heading);
+            Grid.SetColumn(blockHandle, 5);
+            header.Children.Add(blockHandle);
             layout.Children.Add(header);
 
             var details = new Grid { Margin = new Thickness(0, 12, 0, 0) };
@@ -1188,7 +1189,7 @@ namespace User.BDHEnhancedControls
             autoUpdatePanel.Children.Add(toggleSwitch);
             autoUpdatePanel.Margin = new Thickness(12, 0, 0, 0);
             autoUpdatePanel.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(autoUpdatePanel, 4);
+            Grid.SetColumn(autoUpdatePanel, 2);
             header.Children.Add(autoUpdatePanel);
             
             var conditionActions = new Grid { Margin = new Thickness(0, 4, 0, 0) };
@@ -1209,38 +1210,29 @@ namespace User.BDHEnhancedControls
             
             if (isBoolean)
             {
-                var defaultCheckBox = new CheckBox
+                var defaultSelector = new ComboBox
                 {
-                    Content = setting.DefaultBoolean
-                        ? SLoc.GetValue("BDHEnhancedControls_Enabled", "Enabled")
-                        : SLoc.GetValue("BDHEnhancedControls_Disabled", "Disabled"),
-                    IsChecked = setting.DefaultBoolean,
                     HorizontalAlignment = HorizontalAlignment.Left,
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                defaultCheckBox.Checked += (sender, args) =>
+                defaultSelector.Items.Add(SLoc.GetValue("BDHEnhancedControls_Disabled", "Disabled"));
+                defaultSelector.Items.Add(SLoc.GetValue("BDHEnhancedControls_Enabled", "Enabled"));
+                defaultSelector.SelectedIndex = setting.DefaultBoolean ? 1 : 0;
+                defaultSelector.SelectionChanged += (sender, args) =>
                 {
-                    lock (_hapticsLock)
+                    if (defaultSelector.SelectedIndex >= 0)
                     {
-                        setting.DefaultBoolean = true;
-                        defaultCheckBox.Content = SLoc.GetValue("BDHEnhancedControls_Enabled", "Enabled");
+                        lock (_hapticsLock) { setting.DefaultBoolean = defaultSelector.SelectedIndex == 1; }
                     }
                 };
-                defaultCheckBox.Unchecked += (sender, args) =>
-                {
-                    lock (_hapticsLock)
-                    {
-                        setting.DefaultBoolean = false;
-                        defaultCheckBox.Content = SLoc.GetValue("BDHEnhancedControls_Disabled", "Disabled");
-                    }
-                };
-                Grid.SetColumn(defaultCheckBox, 2);
-                conditionActions.Children.Add(defaultCheckBox);
+                Grid.SetColumn(defaultSelector, 2);
+                conditionActions.Children.Add(defaultSelector);
                 refreshValues.Add(settings =>
                 {
-                    if (defaultCheckBox.IsChecked != setting.DefaultBoolean)
+                    int selectedIndex = setting.DefaultBoolean ? 1 : 0;
+                    if (defaultSelector.SelectedIndex != selectedIndex)
                     {
-                        defaultCheckBox.IsChecked = setting.DefaultBoolean;
+                        defaultSelector.SelectedIndex = selectedIndex;
                     }
                 });
             }
@@ -1287,67 +1279,87 @@ namespace User.BDHEnhancedControls
                 conditionActions.Children.Add(fallbackInput);
             }
             
+            var currentValueLabel = new TextBlock
+            {
+                FontSize = 12,
+                TextAlignment = TextAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var currentValueBox = new Border
+            {
+                Background = InactiveConditionReturnBackground,
+                CornerRadius = new CornerRadius(3),
+                Width = 78,
+                Height = 24,
+                Padding = new Thickness(5, 2, 5, 2),
+                Margin = new Thickness(4, 0, 4, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Cursor = Cursors.Hand,
+                ToolTip = SLoc.GetValue("BDHEnhancedControls_CurrentValue", "Current value"),
+                Child = currentValueLabel
+            };
+            System.Windows.Automation.AutomationProperties.SetName(currentValueBox,
+                title + " - " + SLoc.GetValue("BDHEnhancedControls_CurrentValue", "Current value"));
+            Grid.SetColumn(currentValueBox, 4);
+            header.Children.Add(currentValueBox);
+            var valuePopup = new Popup { PlacementTarget = currentValueBox, Placement = PlacementMode.Bottom, StaysOpen = false };
+            var popupBorder = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(46, 46, 46)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(82, 82, 82)),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(6)
+            };
+            valuePopup.Child = popupBorder;
+            header.Children.Add(valuePopup);
+            Brush activeValueBackground = GetSimHubAccentBrush().CloneCurrentValue();
+            activeValueBackground.Opacity = 0.5;
+            bool updatingCurrentControls = false;
+            object currentDeviceValue = null;
+            refreshValues.Add(settings =>
+            {
+                currentDeviceValue = requiresDevice && settings == null ? null : readCurrent(settings);
+                currentValueLabel.Text = currentDeviceValue == null
+                    ? SLoc.GetValue("BDHEnhancedControls_Unavailable", "Unavailable")
+                    : FormatConditionReturnValue(currentDeviceValue);
+                currentValueBox.Background = setting.AutoUpdateEnabled && setting.ActiveBlock != null
+                    ? activeValueBackground : InactiveConditionReturnBackground;
+            });
+
             if (isBoolean)
             {
-                Func<DeviceSettings, bool> toggleValue = settings => settings != null && settings.IsEnabled;
-                var valueToggle = CreateToggleSwitch(
-                    readState: () =>
+                var selector = new ComboBox { MinWidth = 120 };
+                selector.Items.Add(SLoc.GetValue("BDHEnhancedControls_Disabled", "Disabled"));
+                selector.Items.Add(SLoc.GetValue("BDHEnhancedControls_Enabled", "Enabled"));
+                selector.SelectionChanged += (sender, args) =>
+                {
+                    if (updatingCurrentControls || selector.SelectedIndex < 0) return;
+                    lock (_hapticsLock)
                     {
-                        lock (_hapticsLock)
+                        bool value = selector.SelectedIndex == 1;
+                        if (setting.AutoUpdateEnabled) setting.DefaultBoolean = value;
+                        else
                         {
-                            return toggleValue(PluginManager?.GetPlugin<DevicePlugin>()?.Settings);
+                            setting.OverrideBoolean = value;
+                            _pendingManualValues.Add(name);
                         }
-                    },
-                    onToggle: () =>
-                    {
-                        lock (_hapticsLock)
-                        {
-                            if (!setting.AutoUpdateEnabled)
-                            {
-                                ToggleHaptics(PluginManager?.GetPlugin<DevicePlugin>()?.Settings);
-                            }
-                        }
-                    },
-                    refreshState: out Action<bool> refreshValueToggle);
-                valueToggle.ToolTip = string.Format(SLoc.GetValue("BDHEnhancedControls_Toggle", "Toggle {0}"),
-                                                    SLoc.GetValue("BDHEnhancedControls_HapticsLabel", "Haptics"));
-                valueToggle.IsEnabled = !setting.AutoUpdateEnabled && PluginManager?.GetPlugin<DevicePlugin>()?.Settings != null;
-                valueToggle.Opacity = valueToggle.IsEnabled ? 1 : 0.5;
-                System.Windows.Automation.AutomationProperties.SetName(valueToggle,
-                    title + " - " + string.Format(SLoc.GetValue("BDHEnhancedControls_Toggle", "Toggle {0}"),
-                                                  SLoc.GetValue("BDHEnhancedControls_HapticsLabel", "Haptics")));
-                Grid.SetColumn(valueToggle, 1);
-                valueToggle.HorizontalAlignment = HorizontalAlignment.Right;
-                valueToggle.Margin = new Thickness(0, 0, 12, 0);
-                header.Children.Add(valueToggle);
-                refreshValues.Add(settings =>
-                {
-                    valueToggle.IsEnabled = !setting.AutoUpdateEnabled && settings != null;
-                    valueToggle.Opacity = valueToggle.IsEnabled ? 1 : 0.5;
-                    refreshValueToggle(toggleValue(settings));
-                });
-
-                var currentValue = new TextBlock
-                {
-                    Text = SLoc.GetValue("BDHEnhancedControls_Unavailable", "Unavailable"),
-                    TextWrapping = TextWrapping.Wrap,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                Grid.SetColumn(currentValue, 2);
-                header.Children.Add(currentValue);
-                refreshValues.Add(settings =>
-                {
-                    if (requiresDevice && settings == null)
-                    {
-                        currentValue.Text = SLoc.GetValue("BDHEnhancedControls_Unavailable", "Unavailable");
-                        return;
                     }
-
-                    object value = readCurrent(settings);
-                    currentValue.Text = ((bool)value
-                        ? SLoc.GetValue("BDHEnhancedControls_Enabled", "Enabled")
-                        : SLoc.GetValue("BDHEnhancedControls_Disabled", "Disabled"));
-                });
+                };
+                popupBorder.Child = selector;
+                currentValueBox.MouseLeftButtonDown += (sender, args) =>
+                {
+                    updatingCurrentControls = true;
+                    try
+                    {
+                        selector.SelectedIndex = setting.AutoUpdateEnabled
+                            ? (setting.DefaultBoolean ? 1 : 0)
+                            : (currentDeviceValue is bool current && current ? 1 : 0);
+                    }
+                    finally { updatingCurrentControls = false; }
+                    valuePopup.IsOpen = true;
+                    args.Handled = true;
+                };
             }
             else
             {
@@ -1364,7 +1376,7 @@ namespace User.BDHEnhancedControls
                 };
                 System.Windows.Automation.AutomationProperties.SetName(slider,
                     title + " - " + SLoc.GetValue("BDHEnhancedControls_CurrentValue", "Current value"));
-                Grid.SetColumn(slider, 1);
+                Grid.SetColumn(slider, 3);
                 header.Children.Add(slider);
 
                 var currentInput = new NumericUpDown
@@ -1375,13 +1387,11 @@ namespace User.BDHEnhancedControls
                     Maximum = MaximumSetting,
                     Interval = AdjustmentStep,
                     StringFormat = "F0",
-                    Value = 0,
-                    IsEnabled = !setting.AutoUpdateEnabled
+                    Value = 0
                 };
                 System.Windows.Automation.AutomationProperties.SetName(currentInput,
                     title + " - " + SLoc.GetValue("BDHEnhancedControls_CurrentValue", "Current value"));
 
-                bool updatingCurrentControls = false;
                 Action<int> setManualValue = value =>
                 {
                     int clampedValue;
@@ -1389,6 +1399,7 @@ namespace User.BDHEnhancedControls
                     {
                         if (setting.AutoUpdateEnabled)
                         {
+                            setting.DefaultValue = Clamp(value);
                             return;
                         }
 
@@ -1425,7 +1436,6 @@ namespace User.BDHEnhancedControls
 
                 refreshValues.Add(settings =>
                 {
-                    currentInput.IsEnabled = !setting.AutoUpdateEnabled;
                     slider.IsEnabled = !setting.AutoUpdateEnabled;
 
                     updatingCurrentControls = true;
@@ -1439,7 +1449,7 @@ namespace User.BDHEnhancedControls
                         }
 
                         int value = Convert.ToInt32(readCurrent(settings), CultureInfo.CurrentCulture);
-                        if (!currentInput.IsKeyboardFocusWithin && currentInput.Value != Clamp(value))
+                        if (!valuePopup.IsOpen && !currentInput.IsKeyboardFocusWithin && currentInput.Value != Clamp(value))
                         {
                             currentInput.Value = Clamp(value);
                         }
@@ -1454,8 +1464,19 @@ namespace User.BDHEnhancedControls
                     }
                 });
                 
-                Grid.SetColumn(currentInput, 2);
-                header.Children.Add(currentInput);
+                popupBorder.Child = currentInput;
+                currentValueBox.MouseLeftButtonDown += (sender, args) =>
+                {
+                    updatingCurrentControls = true;
+                    try
+                    {
+                        currentInput.Value = setting.AutoUpdateEnabled
+                            ? Clamp(setting.DefaultValue) : Clamp(Convert.ToInt32(currentDeviceValue ?? 0, CultureInfo.CurrentCulture));
+                    }
+                    finally { updatingCurrentControls = false; }
+                    valuePopup.IsOpen = true;
+                    args.Handled = true;
+                };
             }
 
             var conditionsSection = new StackPanel();
@@ -2155,14 +2176,18 @@ namespace User.BDHEnhancedControls
                 UIElement fixedEditor;
                 if (isBoolean)
                 {
-                    var check = new CheckBox
+                    var selector = new ComboBox { VerticalAlignment = VerticalAlignment.Center };
+                    selector.Items.Add(SLoc.GetValue("BDHEnhancedControls_Disabled", "Disabled"));
+                    selector.Items.Add(SLoc.GetValue("BDHEnhancedControls_Enabled", "Enabled"));
+                    selector.SelectedIndex = block.FixedBoolean ? 1 : 0;
+                    selector.SelectionChanged += (sender, args) =>
                     {
-                        IsChecked = block.FixedBoolean,
-                        VerticalAlignment = VerticalAlignment.Center
+                        if (selector.SelectedIndex >= 0)
+                        {
+                            lock (_hapticsLock) { block.FixedBoolean = selector.SelectedIndex == 1; }
+                        }
                     };
-                    check.Checked += (sender, args) => { lock (_hapticsLock) { block.FixedBoolean = true; } };
-                    check.Unchecked += (sender, args) => { lock (_hapticsLock) { block.FixedBoolean = false; } };
-                    fixedEditor = check;
+                    fixedEditor = selector;
                 }
                 else
                 {

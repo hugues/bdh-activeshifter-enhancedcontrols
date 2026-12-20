@@ -43,54 +43,51 @@ $managerType.GetField('plugins', $flags).GetValue($manager).Add($instance)
 $plugin.PluginManager = $manager
 $setting = $pluginType.GetField('_dynamicSettings', $flags).GetValue($plugin).Values['Haptics']
 $header = $parent.Children[0].Child.Children[0]
-$toggle = $header.Children | Where-Object {
-    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 1
+$valueBox = $header.Children | Where-Object {
+    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 } | Select-Object -First 1
+$popup = $header.Children | Where-Object { $_ -is [System.Windows.Controls.Primitives.Popup] } | Select-Object -First 1
+$selector = $popup.Child.Child
 $actions = $details.Children[0].Children[0].Child.Children[2]
-$fallback = $actions.Children | Where-Object { $_ -is [System.Windows.Controls.CheckBox] } | Select-Object -First 1
+$fallback = $actions.Children | Where-Object { $_ -is [System.Windows.Controls.ComboBox] } | Select-Object -First 1
 
 function Refresh-Controls {
     foreach ($action in $refresh) { $action.Invoke($device) }
-    $knob = $toggle.Child.Children[0]
-    $knob.BeginAnimation([System.Windows.Controls.Canvas]::LeftProperty, $null)
-    return [System.Windows.Controls.Canvas]::GetLeft($knob)
+    return $valueBox.Child.Text
 }
 
 $setting.DefaultBoolean = $true
 $device.IsEnabled = $false
-if ((Refresh-Controls) -ne 2 -or $toggle.IsEnabled) {
-    throw 'Dynamic toggle must show the current off state and remain disabled, even with fallback on.'
+if ((Refresh-Controls) -ne 'Disabled') {
+    throw 'The value box must show the current off state, even with fallback on.'
 }
-if ($fallback.Content -ne 'Enabled') { throw 'Checked fallback should display Enabled.' }
+if ($fallback.SelectedIndex -ne 1) { throw 'Enabled fallback should be selected.' }
 $device.IsEnabled = $true
 $setting.DefaultBoolean = $false
-if ((Refresh-Controls) -ne 28 -or $toggle.IsEnabled) {
-    throw 'Dynamic toggle must show the current on state, independently of fallback.'
+if ((Refresh-Controls) -ne 'Enabled') {
+    throw 'The value box must show the current on state, independently of fallback.'
 }
-if ($fallback.Content -ne 'Disabled') { throw 'Unchecked fallback should display Disabled.' }
-$fallback.IsChecked = $true
-if (-not $setting.DefaultBoolean -or $fallback.Content -ne 'Enabled') {
-    throw 'Checking the fallback did not update its value and label.'
+if ($fallback.SelectedIndex -ne 0) { throw 'Disabled fallback should be selected.' }
+$fallback.SelectedIndex = 1
+if (-not $setting.DefaultBoolean) {
+    throw 'Selecting Enabled did not update the fallback.'
 }
-$fallback.IsChecked = $false
-if ($setting.DefaultBoolean -or $fallback.Content -ne 'Disabled') {
-    throw 'Unchecking the fallback did not update its value and label.'
-}
-$setting.AutoUpdateEnabled = $false
-if ((Refresh-Controls) -ne 28 -or -not $toggle.IsEnabled) {
-    throw 'Manual toggle must show the current state and be enabled.'
-}
-$event = New-Object System.Windows.Input.MouseButtonEventArgs(
-    [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
-$event.RoutedEvent = [System.Windows.UIElement]::MouseLeftButtonDownEvent
-$toggle.RaiseEvent($event)
-$pluginType.GetMethod('UpdateDynamicSettings', $flags).Invoke($plugin, [object[]]@($device)) | Out-Null
-if ($device.IsEnabled -or (Refresh-Controls) -ne 2 -or $setting.DefaultBoolean) {
-    throw 'Manual toggle must change the current state without changing the fallback.'
-}
-$setting.AutoUpdateEnabled = $true
-$toggle.RaiseEvent($event)
+$fallback.SelectedIndex = 0
 if ($setting.DefaultBoolean) {
-    throw 'A stale enabled control must not change the fallback after dynamic mode is activated.'
+    throw 'Selecting Disabled did not update the fallback.'
+}
+$selector.SelectedIndex = 1
+if (-not $setting.DefaultBoolean -or $null -ne $setting.OverrideBoolean) {
+    throw 'Editing a dynamic haptics value must update only the fallback.'
+}
+$setting.DefaultBoolean = $false
+$setting.AutoUpdateEnabled = $false
+if ((Refresh-Controls) -ne 'Enabled') {
+    throw 'Manual value must show the current state.'
+}
+$selector.SelectedIndex = 0
+$pluginType.GetMethod('UpdateDynamicSettings', $flags).Invoke($plugin, [object[]]@($device)) | Out-Null
+if ($device.IsEnabled -or (Refresh-Controls) -ne 'Disabled' -or $setting.DefaultBoolean) {
+    throw 'Manual editing must change the current state without changing the fallback.'
 }
 Write-Output 'Haptics binding checks passed.'
