@@ -1362,4 +1362,32 @@ if ($lastSetting.AutoUpdateEnabled -or $lastSetting.Blocks.Count -ne 0) {
     throw 'Deleting the last return must leave dynamic mode.'
 }
 
+foreach ($compatibilityCase in @(@('Grinding Strength', $false), @('Haptics', $true))) {
+    $compatibilityPlugin = [Activator]::CreateInstance($pluginType)
+    $compatibilityParent = New-Object System.Windows.Controls.StackPanel
+    $compatibilityBindings = New-Object System.Windows.Controls.StackPanel
+    $compatibilityRefresh = [Activator]::CreateInstance($refreshType)
+    $compatibilitySetting = $pluginType.GetField('_dynamicSettings', $flags).GetValue($compatibilityPlugin).Values[$compatibilityCase[0]]
+    $unsupported = [Activator]::CreateInstance($conditionBlockType)
+    $unsupported.Kind = [Enum]::ToObject($blockKind, 2)
+    $unsupported.Name = 'Future filter'
+    $unsupportedChild = [Activator]::CreateInstance($conditionBlockType)
+    $unsupportedChild.Kind = [Enum]::Parse($blockKind, 'ReturnValue')
+    $unsupportedChild.FixedValue = 123.5
+    $unsupported.Children.Add($unsupportedChild)
+    $compatibilitySetting.Blocks.Add($unsupported)
+    $pluginType.GetMethod('AddDynamicEditor', $flags).Invoke($compatibilityPlugin, [object[]]@(
+        $compatibilityParent.PSObject.BaseObject, $compatibilityCase[0], $compatibilityCase[0], $compatibilityCase[1],
+        $read, $true, $compatibilityRefresh, $compatibilityBindings.PSObject.BaseObject)) | Out-Null
+    $compatibilityHeader = $compatibilityParent.Children[0].Child.Children[0]
+    $compatibilitySection = $compatibilityParent.Children[0].Child.Children[1].Children[0].Children[0].Child
+    $unsupportedCard = $compatibilitySection.Children[1].Child.Children[0]
+    $compatibilityToggle = $compatibilityHeader.Children | Where-Object { $_.GetType().Name -eq 'SHToggleCheckbox' }
+    if ($unsupportedCard.Child.Children[0].Text -ne 'Future filter' -or
+        $unsupportedCard.Child.Children[1].Text -notmatch 'Unsupported block' -or
+        -not $compatibilityToggle.IsEnabled -or $unsupported.Children[0].FixedValue -ne 123.5) {
+        throw 'An unknown filter must render as a warning, preserve its values, and allow leaving dynamic mode.'
+    }
+}
+
 Write-Output 'Condition block editor tests passed.'

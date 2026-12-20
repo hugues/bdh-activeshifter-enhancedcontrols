@@ -9,6 +9,7 @@
   <data name="BDHEnhancedControls_OfficialProperties" xml:space="preserve"><value>Réglages du plugin BDH officiel</value></data>
   <data name="BDHEnhancedControls_PluginProperties" xml:space="preserve"><value>Propriétés du plugin</value></data>
   <data name="BDHEnhancedControls_ExpandBlock" xml:space="preserve"><value>Déplier ou replier</value></data>
+  <data name="BDHEnhancedControls_UnsupportedBlock" xml:space="preserve"><value>Bloc non pris en charge : ses données sont conservées. S'il est actif, les mises à jour dynamiques de ce paramètre sont suspendues. Utilisez une version compatible du plugin.</value></data>
   <data name="BDHEnhancedControls_UseFormula" xml:space="preserve"><value>Utiliser une formule</value></data>
   <data name="BDHEnhancedControls_UseFixedValue" xml:space="preserve"><value>Utiliser une valeur fixe</value></data>
   <data name="BDHEnhancedControls_DownloadUpdate" xml:space="preserve"><value>Télécharger l'installateur de mise à jour</value></data>

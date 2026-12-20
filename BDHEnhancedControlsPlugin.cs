@@ -46,7 +46,7 @@ namespace User.BDHEnhancedControls
         private static readonly object ConditionAddButtonTag = new object();
         private static readonly Dictionary<string, ConditionBlockDragPayload> ConditionBlockDragPayloads =
             new Dictionary<string, ConditionBlockDragPayload>();
-        private const string PluginVersion = "0.8.1.3";
+        private const string PluginVersion = "0.8.1.4";
         private const string CompatibleVersionPattern = "0.5";
         private const string GitHubApiUrl = "https://api.github.com/repos/hugues/bdh-activeshifter-enhancedcontrols";
         private const string GitHubRepoUrl = "https://github.com/hugues/bdh-activeshifter-enhancedcontrols";
@@ -1109,7 +1109,7 @@ namespace User.BDHEnhancedControls
             toggleSwitch.Unchecked += changeDynamicMode;
             Action refreshDynamicToggle = () =>
             {
-                bool available = HasConditions(setting);
+                bool available = HasConditions(setting) || (setting.AutoUpdateEnabled && HasUnsupportedBlocks(setting.Blocks));
                 toggleSwitch.IsEnabled = available;
                 toggleSwitch.Opacity = available ? 1 : 0.5;
                 updatingDynamicToggle = true;
@@ -1591,6 +1591,7 @@ namespace User.BDHEnhancedControls
                 FixedValue = source.FixedValue,
                 FixedBoolean = source.FixedBoolean,
                 ReturnFormula = CloneExpression(source.ReturnFormula),
+                ExtensionData = CloneBlockExtensionData(source.ExtensionData),
                 Children = (source.Children ?? new List<ConditionBlock>())
                     .Where(child => child != null).Select(CloneConditionBlock).ToList()
             };
@@ -1751,6 +1752,32 @@ namespace User.BDHEnhancedControls
         {
             if (parent == null || siblings == null || block == null)
             {
+                return;
+            }
+
+            if (block.Kind != ConditionBlockKind.Conditional && block.Kind != ConditionBlockKind.ReturnValue)
+            {
+                var warning = new StackPanel();
+                warning.Children.Add(new TextBlock { Text = block.Name, FontWeight = FontWeights.SemiBold });
+                warning.Children.Add(new TextBlock
+                {
+                    Text = SLoc.GetValue("BDHEnhancedControls_UnsupportedBlock",
+                        "Unsupported block: its data is preserved. If enabled, dynamic updates for this parameter are paused. Use a compatible plugin version."),
+                    TextWrapping = TextWrapping.Wrap,
+                    Foreground = Brushes.Orange,
+                    Margin = new Thickness(0, 4, 0, 0)
+                });
+                parent.Children.Add(new Border
+                {
+                    Background = new SolidColorBrush(Color.FromRgb(46, 46, 46)),
+                    BorderBrush = Brushes.Orange,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(5),
+                    Padding = new Thickness(6),
+                    Margin = new Thickness(0, 0, 0, 6),
+                    Tag = block,
+                    Child = warning
+                });
                 return;
             }
 
@@ -2274,7 +2301,7 @@ namespace User.BDHEnhancedControls
                 {
                     var numeric = new NumericUpDown
                     {
-                        Value = block.FixedValue,
+                        Value = NormalizeFixedReturnValue(block.FixedValue),
                         Minimum = MinimumSetting,
                         Maximum = MaximumSetting,
                         Interval = AdjustmentStep,
@@ -2297,7 +2324,7 @@ namespace User.BDHEnhancedControls
                     numericReturnEditor = numeric;
                     var quickNumeric = new NumericUpDown
                     {
-                        Value = block.FixedValue,
+                        Value = NormalizeFixedReturnValue(block.FixedValue),
                         Minimum = MinimumSetting,
                         Maximum = MaximumSetting,
                         Interval = AdjustmentStep,
@@ -3244,11 +3271,17 @@ namespace User.BDHEnhancedControls
                 settings.SpringStrength, value => settings.SpringStrength = value);
 
             ConditionalValue hapticsValue = _dynamicSettings.Values["Haptics"];
+            if (hapticsValue.AutoUpdateEnabled && HasUnsupportedBlocks(hapticsValue.Blocks))
+            {
+                hapticsValue.ActiveBlock = null;
+                ClearConditionBlockEffectiveValues(hapticsValue.Blocks);
+            }
             if (!hapticsValue.AutoUpdateEnabled)
             {
                 RefreshReturnValuePreviews("Haptics", hapticsValue, true);
             }
-            if (hapticsValue.AutoUpdateEnabled || _pendingManualValues.Remove("Haptics"))
+            if ((!hapticsValue.AutoUpdateEnabled || !HasUnsupportedBlocks(hapticsValue.Blocks)) &&
+                (hapticsValue.AutoUpdateEnabled || _pendingManualValues.Remove("Haptics")))
             {
                 bool haptics = hapticsValue.AutoUpdateEnabled
                     ? EvaluateConditionalBoolean("Haptics", hapticsValue)
@@ -3266,6 +3299,12 @@ namespace User.BDHEnhancedControls
         private bool UpdateDynamicNumeric(string name, int current, Action<int> write)
         {
             ConditionalValue setting = _dynamicSettings.Values[name];
+            if (setting.AutoUpdateEnabled && HasUnsupportedBlocks(setting.Blocks))
+            {
+                setting.ActiveBlock = null;
+                ClearConditionBlockEffectiveValues(setting.Blocks);
+                return false;
+            }
             
             if (!setting.AutoUpdateEnabled)
             {
@@ -3358,6 +3397,10 @@ namespace User.BDHEnhancedControls
                 {
                     continue;
                 }
+                if (block.Kind != ConditionBlockKind.Conditional && block.Kind != ConditionBlockKind.ReturnValue)
+                {
+                    continue;
+                }
 
                 if (block.Kind == ConditionBlockKind.Conditional)
                 {
@@ -3413,7 +3456,7 @@ namespace User.BDHEnhancedControls
             value = null;
             if (block.ReturnMode == ReturnValueMode.Fixed)
             {
-                value = expectsBoolean ? (object)block.FixedBoolean : Clamp(block.FixedValue);
+                value = expectsBoolean ? (object)block.FixedBoolean : NormalizeFixedReturnValue(block.FixedValue);
                 block.EffectiveValue = value;
                 return true;
             }
@@ -3560,7 +3603,7 @@ namespace User.BDHEnhancedControls
                 {
                     EvaluateRemainingReturns(name, block.Children, expectsBoolean);
                 }
-                else if (!block.ReturnValueEvaluated)
+                else if (block.Kind == ConditionBlockKind.ReturnValue && !block.ReturnValueEvaluated)
                 {
                     TryEvaluateReturnValue(name, block, expectsBoolean, out object ignored);
                 }
@@ -3690,7 +3733,26 @@ namespace User.BDHEnhancedControls
             {
                 return true;
             }
-            return block.Children != null && block.Children.Any(HasReturnValue);
+            return block.Kind == ConditionBlockKind.Conditional && block.Children != null && block.Children.Any(HasReturnValue);
+        }
+
+        private static bool HasUnsupportedBlocks(IEnumerable<ConditionBlock> blocks)
+        {
+            return (blocks ?? Enumerable.Empty<ConditionBlock>()).Any(block => block != null && block.Enabled &&
+                ((block.Kind != ConditionBlockKind.Conditional && block.Kind != ConditionBlockKind.ReturnValue) ||
+                 (block.Kind == ConditionBlockKind.Conditional && HasUnsupportedBlocks(block.Children))));
+        }
+
+        private static int NormalizeFixedReturnValue(double value)
+        {
+            if (double.IsNaN(value)) return MinimumSetting;
+            value = Math.Max(MinimumSetting, Math.Min(MaximumSetting, value));
+            return (int)Math.Round(value, MidpointRounding.AwayFromZero);
+        }
+
+        private static IDictionary<string, JToken> CloneBlockExtensionData(IDictionary<string, JToken> data)
+        {
+            return data?.ToDictionary(entry => entry.Key, entry => entry.Value?.DeepClone());
         }
 
         private static List<ConditionBlock> CloneConditionBlocks(IEnumerable<ConditionBlock> blocks)
@@ -3709,6 +3771,7 @@ namespace User.BDHEnhancedControls
                     FixedValue = block.FixedValue,
                     FixedBoolean = block.FixedBoolean,
                     ReturnFormula = block.ReturnFormula,
+                    ExtensionData = CloneBlockExtensionData(block.ExtensionData),
                     Children = CloneConditionBlocks(block.Children)
                 }).ToList();
         }
@@ -3926,7 +3989,7 @@ namespace User.BDHEnhancedControls
                     target.MigrateLegacyConditions();
                     target.ActiveCondition = null;
 
-                    bool dynamic = source.AutoUpdateEnabled && HasConditions(target);
+                    bool dynamic = source.AutoUpdateEnabled && (HasConditions(target) || HasUnsupportedBlocks(target.Blocks));
                     if (key == "Haptics")
                     {
                         bool wasDynamic = target.AutoUpdateEnabled;
@@ -4111,7 +4174,8 @@ namespace User.BDHEnhancedControls
             lock (_hapticsLock)
             {
                 ConditionalValue setting = _dynamicSettings.Values[name];
-                if (setting.AutoUpdateEnabled == enabled || (enabled && !HasConditions(setting)))
+                if (setting.AutoUpdateEnabled == enabled ||
+                    (enabled && !HasConditions(setting) && !HasUnsupportedBlocks(setting.Blocks)))
                 {
                     return;
                 }
@@ -4486,10 +4550,12 @@ namespace User.BDHEnhancedControls
         public bool IsExpanded { get; set; }
         public ExpressionValue ConditionFormula { get; set; } = new ExpressionValue("", Interpreter.NCalc);
         public ReturnValueMode ReturnMode { get; set; } = ReturnValueMode.Fixed;
-        public int FixedValue { get; set; }
+        public double FixedValue { get; set; }
         public bool FixedBoolean { get; set; }
         public ExpressionValue ReturnFormula { get; set; } = new ExpressionValue("", Interpreter.NCalc);
         public List<ConditionBlock> Children { get; set; } = new List<ConditionBlock>();
+        [JsonExtensionData]
+        internal IDictionary<string, JToken> ExtensionData;
         internal object EffectiveValue;
         internal bool IsReturned;
         internal bool ReturnValueEvaluated;

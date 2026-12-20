@@ -143,6 +143,9 @@ If the build fails:
   Review each imported profile's game and car selections in the manager: the former car model text may not
   be the car ID expected by SimHub, and native automatic-selection rules differ from the previous ones.
   Native profiles are stored in SimHub's common plugin settings.
+  Blocks created by a newer or experimental plugin version are preserved. When such a block is enabled,
+  dynamic updates for its parameter are paused until the profile is opened in a compatible version or the
+  parameter is switched to manual mode.
 
 Each parameter needs at least one condition before dynamic mode can be enabled.
 Dynamic conditions continue to be evaluated while the shifter is disconnected.

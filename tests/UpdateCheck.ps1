@@ -41,7 +41,7 @@ $failed.SetException((New-Object System.Exception('Simulated network failure')))
 $responses.Enqueue($failed.Task)
 $pending = New-Object 'System.Threading.Tasks.TaskCompletionSource[string]'
 $responses.Enqueue($pending.Task)
-$responses.Enqueue([System.Threading.Tasks.Task]::FromResult((New-ReleaseJson '0.8.1.3' $true)))
+$responses.Enqueue([System.Threading.Tasks.Task]::FromResult((New-ReleaseJson '0.8.1.4' $true)))
 $state = @{ Calls = 0 }
 $fetch = [Func[System.Threading.Tasks.Task[string]]] {
     $state.Calls++
@@ -90,7 +90,7 @@ if (-not $check.IsEnabled -or $latest.Text -ne '0.8.5' -or $download.Tag -notlik
     throw 'The completed asynchronous check did not update the page.'
 }
 Click-Check
-if ($latest.Text -ne '0.8.1.3' -or $download.Visibility -ne 'Collapsed' -or $null -ne $download.Tag) {
+if ($latest.Text -ne '0.8.1.4' -or $download.Visibility -ne 'Collapsed' -or $null -ne $download.Tag) {
     throw 'An up-to-date release left a stale download visible.'
 }
 Write-Output 'Update check tests passed.'

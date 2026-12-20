@@ -15,6 +15,7 @@ changements requis pour la 0.8.2
 [x] le bouton de switch dynamique/manuel doit être grisé quand aucune condition dynamique n’est présente
 
 ### blocs conditionnels / valeur retour
+[x] préserver les blocs de filtre non pris en charge sur main et empêcher leur exécution
 [x] problème d’affichage : la couleur de fond des boutons rename/clone/delete doit correspondre à celle du bloc courant
 [x] les boutons d’action (rename/clone/etc..) doivent être affichés avec une petite marge sur la gauche par rapport au texte
 [x] l’ordre des éléments dans cette zone de titre doit être le suivant : bouton de repli, titre, boutons d’action (renommer / cloner / copier / supprimer) le cas échéant, espace vide, slide bar pour les valeurs numériques, boite de valeur retour courante, poignée de réordonnancement

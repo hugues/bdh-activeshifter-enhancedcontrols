@@ -206,6 +206,83 @@ internal static class Program
             "User.ActiveShifter.dll"));
         Type deviceType = official.GetType("User.ActiveShifter.DeviceSettings", true);
         object device = Activator.CreateInstance(deviceType);
+        string unsupportedJson = "{\"Kind\":2,\"Name\":\"Future filter\",\"Enabled\":true," +
+            "\"ResponseCurve\":{\"Points\":[0.25,0.75]},\"MinInput\":{\"Mode\":1,\"Value\":-100.5}," +
+            "\"Children\":[{\"Kind\":1,\"FixedValue\":123.5,\"FutureData\":{\"Nested\":true}}]}";
+        var compatibilityPlugin = new BDHEnhancedControlsPlugin();
+        var compatibilityState = (DynamicSettings)typeof(BDHEnhancedControlsPlugin).GetField("_dynamicSettings", flags).GetValue(compatibilityPlugin);
+        compatibilityState.Values["Haptics"].AutoUpdateEnabled = false;
+        var compatibilityProfile = new ParameterProfile();
+        var unsupportedNumeric = JsonConvert.DeserializeObject<ConditionBlock>(unsupportedJson);
+        var unsupportedBoolean = JsonConvert.DeserializeObject<ConditionBlock>(unsupportedJson);
+        var compatibilityNumeric = new ConditionalValue { AutoUpdateEnabled = true, DefaultValue = 245 };
+        var compatibilityBoolean = new ConditionalValue { AutoUpdateEnabled = true };
+        compatibilityNumeric.Blocks.Add(unsupportedNumeric);
+        compatibilityNumeric.Blocks.Add(new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 999 });
+        compatibilityBoolean.Blocks.Add(unsupportedBoolean);
+        compatibilityProfile.Values["Spring Strength"] = compatibilityNumeric;
+        compatibilityProfile.Values["Haptics"] = compatibilityBoolean;
+        typeof(BDHEnhancedControlsPlugin).GetMethod("ApplyProfile", flags).Invoke(compatibilityPlugin, new object[] { compatibilityProfile });
+        var appliedNumeric = compatibilityState.Values["Spring Strength"];
+        var appliedBoolean = compatibilityState.Values["Haptics"];
+        Require(appliedNumeric.AutoUpdateEnabled && appliedBoolean.AutoUpdateEnabled,
+            "Loading a profile with unsupported blocks must preserve its dynamic mode.");
+        var savedCompatibility = (JObject)typeof(BDHEnhancedControlsPlugin).GetMethod("CaptureNativeProfileValues", flags)
+            .Invoke(compatibilityPlugin, null);
+        var originalUnsupported = JObject.Parse(unsupportedJson);
+        foreach (string parameterName in new[] { "Spring Strength", "Haptics" })
+        {
+            var savedBlock = (JObject)savedCompatibility[parameterName]["Blocks"][0];
+            Require(JToken.DeepEquals(savedBlock["ResponseCurve"], originalUnsupported["ResponseCurve"]) &&
+                JToken.DeepEquals(savedBlock["MinInput"], originalUnsupported["MinInput"]) &&
+                (double)savedBlock["Children"][0]["FixedValue"] == 123.5 &&
+                JToken.DeepEquals(savedBlock["Children"][0]["FutureData"], originalUnsupported["Children"][0]["FutureData"]),
+                "Unsupported block data and nested decimal values must survive profile application and capture.");
+        }
+        var compatibilityDevice = Activator.CreateInstance(deviceType);
+        deviceType.GetProperty("SpringStrength").SetValue(compatibilityDevice, 432);
+        deviceType.GetProperty("IsEnabled").SetValue(compatibilityDevice, true);
+        var updateCompatibility = typeof(BDHEnhancedControlsPlugin).GetMethod("UpdateDynamicSettings", flags);
+        updateCompatibility.Invoke(compatibilityPlugin, new[] { compatibilityDevice });
+        Require((int)deviceType.GetProperty("SpringStrength").GetValue(compatibilityDevice) == 432 &&
+            (bool)deviceType.GetProperty("IsEnabled").GetValue(compatibilityDevice),
+            "Unsupported active blocks must not change the device's numeric or boolean values.");
+        var setCompatibilityMode = typeof(BDHEnhancedControlsPlugin).GetMethod("SetAutoUpdate", flags);
+        setCompatibilityMode.Invoke(compatibilityPlugin, new object[] { null, "Haptics", false });
+        updateCompatibility.Invoke(compatibilityPlugin, new[] { compatibilityDevice });
+        Require(!(bool)deviceType.GetProperty("IsEnabled").GetValue(compatibilityDevice),
+            "Manual Haptics control must remain available when a profile contains an unsupported block.");
+        deviceType.GetProperty("IsEnabled").SetValue(compatibilityDevice, true);
+        setCompatibilityMode.Invoke(compatibilityPlugin, new object[] { null, "Haptics", true });
+        updateCompatibility.Invoke(compatibilityPlugin, new[] { compatibilityDevice });
+        Require(appliedBoolean.AutoUpdateEnabled && (bool)deviceType.GetProperty("IsEnabled").GetValue(compatibilityDevice),
+            "An unsupported Haptics block must pause updates after dynamic mode is re-enabled.");
+        setCompatibilityMode.Invoke(compatibilityPlugin, new object[] { null, "Spring Strength", false });
+        updateCompatibility.Invoke(compatibilityPlugin, new[] { compatibilityDevice });
+        Require((int)deviceType.GetProperty("SpringStrength").GetValue(compatibilityDevice) == 245,
+            "Manual numeric control must remain available when a profile contains an unsupported block.");
+        appliedNumeric.Blocks[0].Enabled = false;
+        appliedNumeric.Blocks.RemoveAt(1);
+        appliedNumeric.Blocks.Add(new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 450.5 });
+        setCompatibilityMode.Invoke(compatibilityPlugin, new object[] { null, "Spring Strength", true });
+        updateCompatibility.Invoke(compatibilityPlugin, new[] { compatibilityDevice });
+        Require((int)deviceType.GetProperty("SpringStrength").GetValue(compatibilityDevice) == 451 &&
+            appliedNumeric.Blocks[1].FixedValue == 450.5,
+            "An inactive unsupported block must not prevent rounded updates or change saved decimal values.");
+        var nestedUnsupported = appliedNumeric.Blocks[0];
+        appliedNumeric.Blocks.RemoveAt(0);
+        nestedUnsupported.Enabled = true;
+        var compatibilityGroup = new ConditionBlock { Kind = ConditionBlockKind.Conditional };
+        compatibilityGroup.Children.Add(nestedUnsupported);
+        appliedNumeric.Blocks.Insert(0, compatibilityGroup);
+        deviceType.GetProperty("SpringStrength").SetValue(compatibilityDevice, 777);
+        updateCompatibility.Invoke(compatibilityPlugin, new[] { compatibilityDevice });
+        Require((int)deviceType.GetProperty("SpringStrength").GetValue(compatibilityDevice) == 777,
+            "An enabled nested unsupported block must pause dynamic updates.");
+        compatibilityGroup.Enabled = false;
+        updateCompatibility.Invoke(compatibilityPlugin, new[] { compatibilityDevice });
+        Require((int)deviceType.GetProperty("SpringStrength").GetValue(compatibilityDevice) == 451,
+            "An unsupported block inside a disabled group must not pause supported updates.");
         typeof(BDHEnhancedControlsPlugin).GetMethod("UpdateDynamicSettings", flags).Invoke(plugin, new[] { device });
         Require((int)deviceType.GetProperty("SpringStrength").GetValue(device) == 800,
             "A manual value from the selected profile was not applied to the shifter.");
