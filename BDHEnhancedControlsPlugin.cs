@@ -2016,6 +2016,25 @@ namespace User.BDHEnhancedControls
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            SHMaterialIconContentControl modeWatermark = null;
+            UIElement returnValueContent = returnValueLabel;
+            if (block.Kind == ConditionBlockKind.ReturnValue)
+            {
+                modeWatermark = new SHMaterialIconContentControl
+                {
+                    Kind = block.ReturnMode == ReturnValueMode.Fixed ? PackIconMaterialKind.Numeric : PackIconMaterialKind.FunctionVariant,
+                    IconSize = 14,
+                    Opacity = 0.18,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Visibility = block.IsExpanded ? Visibility.Collapsed : Visibility.Visible,
+                    IsHitTestVisible = false
+                };
+                var valueContent = new Grid();
+                valueContent.Children.Add(modeWatermark);
+                valueContent.Children.Add(returnValueLabel);
+                returnValueContent = valueContent;
+            }
             var returnValueBox = new Border
             {
                 Background = InactiveConditionReturnBackground,
@@ -2026,7 +2045,7 @@ namespace User.BDHEnhancedControls
                 Margin = new Thickness(4, 0, 4, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 ToolTip = SLoc.GetValue("BDHEnhancedControls_EffectiveReturnValue", "Effective return value"),
-                Child = returnValueLabel
+                Child = returnValueContent
             };
             _conditionReturnValueLabels[block] = returnValueLabel;
             UpdateConditionReturnValue(block, returnValueLabel);
@@ -2079,7 +2098,6 @@ namespace User.BDHEnhancedControls
             Border childrenZone = null;
             Grid formulaArea = null;
             Grid leafRow = null;
-            StackPanel compactModes = null;
             var blockSeparator = CreateExpandedSeparator();
             blockSeparator.Visibility = block.IsExpanded ? Visibility.Visible : Visibility.Collapsed;
             Grid.SetColumnSpan(blockSeparator, 7);
@@ -2112,9 +2130,9 @@ namespace User.BDHEnhancedControls
                     {
                         leafRow.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
                     }
-                    if (compactModes != null)
+                    if (modeWatermark != null)
                     {
-                        compactModes.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
+                        modeWatermark.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
                     }
                     if (childrenZone != null)
                     {
@@ -2308,10 +2326,6 @@ namespace User.BDHEnhancedControls
                 var modeButtons = CreateValueModeSelector(setMode, out Action<ReturnValueMode> updateButtons);
                 Grid.SetColumn(modeButtons, 1);
                 leafRow.Children.Add(modeButtons);
-                compactModes = CreateValueModeSelector(setMode, out Action<ReturnValueMode> updateCompactModes);
-                compactModes.Visibility = block.IsExpanded ? Visibility.Collapsed : Visibility.Visible;
-                Grid.SetColumn(compactModes, 3);
-                title.Children.Add(compactModes);
                 quickModes = CreateValueModeSelector(setMode, out Action<ReturnValueMode> updateQuickModes);
 
                 updateMode = () =>
@@ -2320,8 +2334,8 @@ namespace User.BDHEnhancedControls
                     fixedEditor.Visibility = fixedMode ? Visibility.Visible : Visibility.Collapsed;
                     formulaArea.Visibility = fixedMode ? Visibility.Collapsed : Visibility.Visible;
                     updateButtons(block.ReturnMode);
-                    updateCompactModes(block.ReturnMode);
                     updateQuickModes(block.ReturnMode);
+                    modeWatermark.Kind = fixedMode ? PackIconMaterialKind.Numeric : PackIconMaterialKind.FunctionVariant;
                     quickValueHost.Content = fixedMode ? quickFixedEditor : quickFormula;
                     updateReturnSlider?.Invoke();
                 };
@@ -2622,7 +2636,8 @@ namespace User.BDHEnhancedControls
             if (block.ValueError) label.Foreground = Brushes.Red;
             else if (unavailable) label.Foreground = Brushes.Gray;
             else label.ClearValue(TextBlock.ForegroundProperty);
-            if (!(label.Parent is Border box))
+            var box = label.Parent as Border ?? (label.Parent as Grid)?.Parent as Border;
+            if (box == null)
             {
                 return;
             }

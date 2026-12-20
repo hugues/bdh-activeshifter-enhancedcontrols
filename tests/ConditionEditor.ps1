@@ -231,7 +231,7 @@ if ($null -eq $groupSlider -or [System.Windows.Controls.Grid]::GetColumn($groupS
     throw 'A numeric group header must place its read-only slider before the value and drag handle.'
 }
 $groupValueLabel = $groupValueBox.Child
-if ($null -eq $groupValueLabel -or $groupValueLabel.Text -ne 'N/A' -or $groupValueBox.Width -ne 78 -or
+if ($groupValueLabel -isnot [System.Windows.Controls.TextBlock] -or $groupValueLabel.Text -ne 'N/A' -or $groupValueBox.Width -ne 78 -or
     $groupValueBox.Background.Color.R -le $groupCard.Background.Color.R) {
     throw 'Each block must show an initially empty, lighter value box immediately before its expand button.'
 }
@@ -437,7 +437,7 @@ $initialActiveBox = $collapsedLeafRoot.Children[0].Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }
 $initialAccent = $pluginType.GetMethod('GetSimHubAccentBrush', [Reflection.BindingFlags]'Static,NonPublic').Invoke($null, @())
-if ($initialActiveBox.Child.Text -ne '0' -or $initialActiveBox.Background.ToString() -ne $initialAccent.ToString() -or
+if ($initialActiveBox.Child.Children[1].Text -ne '0' -or $initialActiveBox.Background.ToString() -ne $initialAccent.ToString() -or
     $initialActiveBox.Background.Opacity -ne 0.5) {
     throw 'A block already holding an effective value must start with an accented value box.'
 }
@@ -624,9 +624,6 @@ $leafEditor = $leafRoot.Children[1]
 $leafModes = $leafEditor.Children | Where-Object { $_ -is [System.Windows.Controls.StackPanel] }
 $leafNumericMode = $leafModes.Children[0]
 $leafFormulaMode = $leafModes.Children[1]
-$leafCompactModes = $leafTitle.Children | Where-Object {
-    $_ -is [System.Windows.Controls.StackPanel] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
-}
 $leafFixedInput = $leafEditor.Children | Where-Object { $_.GetType().Name -eq 'NumericUpDown' }
 $leafSlider = $leafTitle.Children | Where-Object { $_ -is [System.Windows.Controls.Slider] }
 $leafSlider.Value = 425
@@ -645,6 +642,7 @@ if (-not $leaf.IsExpanded -or $leafEditor.Visibility -ne [System.Windows.Visibil
 $leafValueBox = $leafTitle.Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }
+$leafWatermark = $leafValueBox.Child.Children[0]
 $leafPopup = $leafTitle.Children | Where-Object { $_ -is [System.Windows.Controls.Primitives.Popup] }
 $valueClick = New-Object System.Windows.Input.MouseButtonEventArgs(
     [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
@@ -671,7 +669,7 @@ if ($leaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed') -or
     throw 'The quick numeric button must restore the fixed editor.'
 }
 $leafFixedInput.Value = 750
-$leafValueLabel = $leafValueBox.Child
+$leafValueLabel = $leafValueBox.Child.Children[1]
 if ($null -eq $leafValueLabel -or $leafValueLabel.Text -ne 'N/A' -or $leafValueBox.Width -ne 78) {
     throw 'An unevaluated return-value block must show an empty value box.'
 }
@@ -737,19 +735,23 @@ $leafTitleSpace = $leafTitle.Children | Where-Object {
 }
 Click-Button $leafExpandButton
 if ($leaf.IsExpanded -or $leafEditor.Visibility -ne [System.Windows.Visibility]::Collapsed -or
-    $leafExpandButton.IsExpanded -or $leafCompactModes.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $leafExpandButton.IsExpanded -or $leafWatermark.Visibility -ne [System.Windows.Visibility]::Visible -or
     $leafSeparator.Visibility -ne [System.Windows.Visibility]::Collapsed) {
     throw 'A return-value block must collapse its editor when its chevron is clicked.'
 }
-Click-Button $leafCompactModes.Children[1]
-if ($leaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Formula') -or
-    $leafFormulaMode.Background.Opacity -ne 0.5) {
-    throw 'The collapsed fx button must select formula mode in both editors.'
+if ($leafWatermark.Kind.ToString() -ne 'Numeric' -or $leafWatermark.IsHitTestVisible -or
+    $leafWatermark.Opacity -gt 0.25 -or $leafValueBox.Width -ne 78) {
+    throw 'The collapsed mode must be a subtle non-interactive watermark inside the value box.'
 }
-Click-Button $leafCompactModes.Children[0]
+Click-Button $quickModes.Children[1]
+if ($leaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Formula') -or
+    $leafFormulaMode.Background.Opacity -ne 0.5 -or $leafWatermark.Kind.ToString() -ne 'FunctionVariant') {
+    throw 'The collapsed watermark must follow formula mode.'
+}
+Click-Button $quickModes.Children[0]
 if ($leaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed') -or
-    $leafNumericMode.Background.Opacity -ne 0.5) {
-    throw 'The collapsed numeric button must select fixed mode in both editors.'
+    $leafNumericMode.Background.Opacity -ne 0.5 -or $leafWatermark.Kind.ToString() -ne 'Numeric') {
+    throw 'The collapsed watermark must follow fixed mode.'
 }
 $leafSpaceDoubleClick = New-Object System.Windows.Input.MouseButtonEventArgs(
     [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
@@ -764,7 +766,7 @@ if (-not $leaf.IsExpanded -or $leafEditor.Visibility -ne [System.Windows.Visibil
 if ([System.Windows.Controls.Grid]::GetColumn($leafModes) -ne 1 -or
     $leafNumericMode.Content.Kind.ToString() -ne 'Numeric' -or
     $leafFormulaMode.Content.Kind.ToString() -ne 'FunctionVariant' -or
-    $leafNumericMode.Background.Opacity -ne 0.5 -or $leafCompactModes.Visibility -ne [System.Windows.Visibility]::Collapsed) {
+    $leafNumericMode.Background.Opacity -ne 0.5 -or $leafWatermark.Visibility -ne [System.Windows.Visibility]::Collapsed) {
     throw 'The return editor must show both modes and highlight the selected one.'
 }
 Click-Button $leafFormulaMode
@@ -1222,6 +1224,13 @@ if (-not $boolReturn.FixedBoolean -or $boolReturnFixed.SelectedIndex -ne 1 -or
 $boolTitle = $boolSection.Children[1].Child.Children[0].Child.Children[0]
 $boolValueBox = $boolTitle.Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+}
+$boolWatermark = $boolValueBox.Child.Children[0]
+$boolExpander = $boolTitle.Children | Where-Object { $_.GetType().Name -eq 'SHExpander' }
+Click-Button $boolExpander
+if ($boolWatermark.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $boolWatermark.Kind.ToString() -ne 'Numeric' -or $boolWatermark.IsHitTestVisible -or $boolValueBox.Width -ne 78) {
+    throw 'A collapsed boolean return must display the same non-interactive mode watermark.'
 }
 $boolPopup = $boolTitle.Children | Where-Object { $_ -is [System.Windows.Controls.Primitives.Popup] }
 $boolClick = New-Object System.Windows.Input.MouseButtonEventArgs(
