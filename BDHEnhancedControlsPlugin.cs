@@ -2086,6 +2086,7 @@ namespace User.BDHEnhancedControls
             Border childrenZone = null;
             Grid formulaArea = null;
             Grid leafRow = null;
+            StackPanel compactModes = null;
             {
                 var expandButton = new SHExpander
                 {
@@ -2112,6 +2113,10 @@ namespace User.BDHEnhancedControls
                     if (leafRow != null)
                     {
                         leafRow.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+                    }
+                    if (compactModes != null)
+                    {
+                        compactModes.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
                     }
                     if (childrenZone != null)
                     {
@@ -2189,7 +2194,7 @@ namespace User.BDHEnhancedControls
                     Visibility = block.IsExpanded ? Visibility.Visible : Visibility.Collapsed
                 };
                 leafRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 0 });
-                leafRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+                leafRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
 
                 UIElement fixedEditor;
                 if (isBoolean)
@@ -2236,27 +2241,27 @@ namespace User.BDHEnhancedControls
                 formulaArea.Margin = new Thickness(0);
                 Grid.SetColumn(formulaArea, 0);
                 leafRow.Children.Add(formulaArea);
-                var modeButton = CreateValueModeButton();
-                Grid.SetColumn(modeButton, 1);
-                leafRow.Children.Add(modeButton);
+                Action updateMode = null;
+                Action<ReturnValueMode> setMode = mode =>
+                {
+                    lock (_hapticsLock) { block.ReturnMode = mode; }
+                    updateMode();
+                };
+                var modeButtons = CreateValueModeSelector(setMode, out Action<ReturnValueMode> updateButtons);
+                Grid.SetColumn(modeButtons, 1);
+                leafRow.Children.Add(modeButtons);
+                compactModes = CreateValueModeSelector(setMode, out Action<ReturnValueMode> updateCompactModes);
+                compactModes.Visibility = block.IsExpanded ? Visibility.Collapsed : Visibility.Visible;
+                Grid.SetColumn(compactModes, 2);
+                title.Children.Add(compactModes);
 
-                Action updateMode = () =>
+                updateMode = () =>
                 {
                     bool fixedMode = block.ReturnMode == ReturnValueMode.Fixed;
                     fixedEditor.Visibility = fixedMode ? Visibility.Visible : Visibility.Collapsed;
                     formulaArea.Visibility = fixedMode ? Visibility.Collapsed : Visibility.Visible;
-                    UpdateValueModeButton(modeButton, fixedMode,
-                        SLoc.GetValue("BDHEnhancedControls_ReturnValue", "Return value"),
-                        SLoc.GetValue("BDHEnhancedControls_UseFormula", "Use formula"));
-                };
-                modeButton.Click += (sender, args) =>
-                {
-                    lock (_hapticsLock)
-                    {
-                        block.ReturnMode = block.ReturnMode == ReturnValueMode.Fixed
-                            ? ReturnValueMode.Formula : ReturnValueMode.Fixed;
-                    }
-                    updateMode();
+                    updateButtons(block.ReturnMode);
+                    updateCompactModes(block.ReturnMode);
                 };
                 DependencyPropertyDescriptor.FromProperty(FormulaPickerBase.ExpressionProperty, typeof(FormulaPicker))
                     .AddValueChanged(formula, (sender, args) =>
@@ -2347,27 +2352,39 @@ namespace User.BDHEnhancedControls
             return value == null ? string.Empty : Convert.ToString(value, CultureInfo.CurrentCulture);
         }
 
-        private static SHButtonChromeless CreateValueModeButton()
+        private static StackPanel CreateValueModeSelector(Action<ReturnValueMode> setMode, out Action<ReturnValueMode> updateMode)
         {
-            return new SHButtonChromeless
+            var panel = new StackPanel { Orientation = Orientation.Horizontal };
+            var numeric = new SHButtonChromeless
             {
-                Content = new SHMaterialIconContentControl { IconSize = 14 },
+                Content = new SHMaterialIconContentControl { Kind = PackIconMaterialKind.Numeric, IconSize = 14 },
                 Width = 24,
                 Height = 28,
                 Padding = new Thickness(0),
-                VerticalAlignment = VerticalAlignment.Center
+                ToolTip = SLoc.GetValue("BDHEnhancedControls_UseFixedValue", "Use fixed value")
             };
-        }
-
-        private static void UpdateValueModeButton(SHButtonChromeless button, bool fixedMode,
-            string label, string formulaAction)
-        {
-            ((SHMaterialIconContentControl)button.Content).Kind =
-                fixedMode ? PackIconMaterialKind.FunctionVariant : PackIconMaterialKind.Numeric;
-            string action = fixedMode ? formulaAction
-                : SLoc.GetValue("BDHEnhancedControls_UseFixedValue", "Use fixed value");
-            button.ToolTip = action;
-            System.Windows.Automation.AutomationProperties.SetName(button, label + " - " + action);
+            var formula = new SHButtonChromeless
+            {
+                Content = new SHMaterialIconContentControl { Kind = PackIconMaterialKind.FunctionVariant, IconSize = 14 },
+                Width = 24,
+                Height = 28,
+                Padding = new Thickness(0),
+                ToolTip = SLoc.GetValue("BDHEnhancedControls_UseFormula", "Use formula")
+            };
+            System.Windows.Automation.AutomationProperties.SetName(numeric, (string)numeric.ToolTip);
+            System.Windows.Automation.AutomationProperties.SetName(formula, (string)formula.ToolTip);
+            numeric.Click += (sender, args) => setMode(ReturnValueMode.Fixed);
+            formula.Click += (sender, args) => setMode(ReturnValueMode.Formula);
+            panel.Children.Add(numeric);
+            panel.Children.Add(formula);
+            Brush active = GetSimHubAccentBrush().CloneCurrentValue();
+            active.Opacity = 0.5;
+            updateMode = mode =>
+            {
+                numeric.Background = mode == ReturnValueMode.Fixed ? active : Brushes.Transparent;
+                formula.Background = mode == ReturnValueMode.Formula ? active : Brushes.Transparent;
+            };
+            return panel;
         }
 
         private void ToggleConditionBlockExpanded(ConditionBlock block, ModifierKeys modifiers)

@@ -580,7 +580,12 @@ $selectBlock.Invoke($plugin, [object[]]@($setting, $setting.Blocks, $list.PSObje
 $leafRoot = $leafCard.Child
 $leafTitle = $leafRoot.Children[0]
 $leafEditor = $leafRoot.Children[1]
-$leafModeButton = $leafEditor.Children | Where-Object { $_.GetType().Name -eq 'SHButtonChromeless' }
+$leafModes = $leafEditor.Children | Where-Object { $_ -is [System.Windows.Controls.StackPanel] }
+$leafNumericMode = $leafModes.Children[0]
+$leafFormulaMode = $leafModes.Children[1]
+$leafCompactModes = $leafTitle.Children | Where-Object {
+    $_ -is [System.Windows.Controls.StackPanel] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 2
+}
 $leafFixedInput = $leafEditor.Children | Where-Object { $_.GetType().Name -eq 'NumericUpDown' }
 $leafFixedInput.Value = 750
 $leafExpandButton = $leafTitle.Children | Where-Object {
@@ -636,8 +641,18 @@ $leafTitleSpace = $leafTitle.Children | Where-Object {
 }
 Click-Button $leafExpandButton
 if ($leaf.IsExpanded -or $leafEditor.Visibility -ne [System.Windows.Visibility]::Collapsed -or
-    $leafExpandButton.IsExpanded) {
+    $leafExpandButton.IsExpanded -or $leafCompactModes.Visibility -ne [System.Windows.Visibility]::Visible) {
     throw 'A return-value block must collapse its editor when its chevron is clicked.'
+}
+Click-Button $leafCompactModes.Children[1]
+if ($leaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Formula') -or
+    $leafFormulaMode.Background.Opacity -ne 0.5) {
+    throw 'The collapsed fx button must select formula mode in both editors.'
+}
+Click-Button $leafCompactModes.Children[0]
+if ($leaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed') -or
+    $leafNumericMode.Background.Opacity -ne 0.5) {
+    throw 'The collapsed numeric button must select fixed mode in both editors.'
 }
 $leafSpaceDoubleClick = New-Object System.Windows.Input.MouseButtonEventArgs(
     [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
@@ -649,15 +664,17 @@ if (-not $leaf.IsExpanded -or $leafEditor.Visibility -ne [System.Windows.Visibil
     $leaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed')) {
     throw 'Double-clicking the empty title space must reopen a fixed return without changing its mode.'
 }
-if ([System.Windows.Controls.Grid]::GetColumn($leafModeButton) -ne 1 -or
-    $leafModeButton.Content.Kind.ToString() -ne 'FunctionVariant') {
-    throw 'The return editor must show the fx mode button on the right.'
+if ([System.Windows.Controls.Grid]::GetColumn($leafModes) -ne 1 -or
+    $leafNumericMode.Content.Kind.ToString() -ne 'Numeric' -or
+    $leafFormulaMode.Content.Kind.ToString() -ne 'FunctionVariant' -or
+    $leafNumericMode.Background.Opacity -ne 0.5 -or $leafCompactModes.Visibility -ne [System.Windows.Visibility]::Collapsed) {
+    throw 'The return editor must show both modes and highlight the selected one.'
 }
-Click-Button $leafModeButton
+Click-Button $leafFormulaMode
 if ($leaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Formula') -or $leaf.ReturnFormula.Expression -ne '') {
     throw 'Switching a new return to formula mode must keep its default formula empty.'
 }
-Click-Button $leafModeButton
+Click-Button $leafNumericMode
 if ($leaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed') -or
     $leaf.FixedValue -ne 750 -or $leafFixedInput.Value -ne 750) {
     throw 'Switching back to fixed mode must preserve the fixed value.'
@@ -672,10 +689,12 @@ $secondLeafCard = $groupChildren.Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and [object]::ReferenceEquals($_.Tag, $secondLeaf)
 } | Select-Object -First 1
 $secondLeafEditor = $secondLeafCard.Child.Children[1]
-$secondModeButton = $secondLeafEditor.Children | Where-Object { $_.GetType().Name -eq 'SHButtonChromeless' }
-Click-Button $secondModeButton
+$secondModes = $secondLeafEditor.Children | Where-Object { $_ -is [System.Windows.Controls.StackPanel] }
+$secondNumericMode = $secondModes.Children[0]
+$secondFormulaMode = $secondModes.Children[1]
+Click-Button $secondFormulaMode
 if ($secondLeaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Formula') -or
-    $secondModeButton.Content.Kind.ToString() -ne 'Numeric' -or $secondLeaf.ReturnFormula.Expression -ne '') {
+    $secondFormulaMode.Background.Opacity -ne 0.5 -or $secondLeaf.ReturnFormula.Expression -ne '') {
     throw 'Selecting formula mode did not update the return leaf.'
 }
 $secondFormula = $secondLeafEditor.Children | Where-Object { $_ -is [System.Windows.Controls.Grid] } |
@@ -685,12 +704,12 @@ $secondFormula.Expression = [Activator]::CreateInstance($expressionType,
 if ($secondLeaf.ReturnFormula.Expression -ne '[Gear] * 100') {
     throw 'Editing a return-value formula did not update the model.'
 }
-Click-Button $secondModeButton
+Click-Button $secondNumericMode
 if ($secondLeaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed') -or
-    $secondModeButton.Content.Kind.ToString() -ne 'FunctionVariant') {
+    $secondNumericMode.Background.Opacity -ne 0.5) {
     throw 'The 123 button must restore fixed-value mode.'
 }
-Click-Button $secondModeButton
+Click-Button $secondFormulaMode
 if ($secondLeaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Formula') -or
     $secondLeaf.ReturnFormula.Expression -ne '[Gear] * 100') {
     throw 'Switching modes must preserve the return formula.'
@@ -1061,21 +1080,23 @@ Click-Button $boolToolbar.Children[0]
 $boolReturn = $boolSetting.Blocks[0]
 $boolReturnEditor = $boolSection.Children[1].Child.Children[0].Child.Children[1]
 $boolReturnFixed = $boolReturnEditor.Children | Where-Object { $_ -is [System.Windows.Controls.ComboBox] }
-$boolReturnMode = $boolReturnEditor.Children | Where-Object { $_.GetType().Name -eq 'SHButtonChromeless' }
+$boolReturnModes = $boolReturnEditor.Children | Where-Object { $_ -is [System.Windows.Controls.StackPanel] }
+$boolReturnNumericMode = $boolReturnModes.Children[0]
+$boolReturnFormulaMode = $boolReturnModes.Children[1]
 $boolReturnFormula = $boolReturnEditor.Children | Where-Object { $_ -is [System.Windows.Controls.Grid] } |
     ForEach-Object { $_.Children | Where-Object { $formulaType.IsInstanceOfType($_) } } | Select-Object -First 1
-if ($null -eq $boolReturnFixed -or $boolReturnMode.Content.Kind.ToString() -ne 'FunctionVariant') {
+if ($null -eq $boolReturnFixed -or $boolReturnNumericMode.Background.Opacity -ne 0.5) {
     throw 'A boolean return must use a fixed selector with the same fx button.'
 }
 $boolReturnFixed.SelectedIndex = 1
-Click-Button $boolReturnMode
+Click-Button $boolReturnFormulaMode
 if (-not $boolReturn.FixedBoolean -or $boolReturn.ReturnMode -ne [Enum]::Parse($returnMode, 'Formula') -or
-    $boolReturnMode.Content.Kind.ToString() -ne 'Numeric' -or $boolReturnMode.ToolTip -ne 'Use fixed value') {
+    $boolReturnFormulaMode.Background.Opacity -ne 0.5 -or $boolReturnNumericMode.ToolTip -ne 'Use fixed value') {
     throw 'Switching a boolean return to formula mode must preserve its fixed value.'
 }
 $boolReturnFormula.Expression = [Activator]::CreateInstance($expressionType,
     [object[]]@('true', [Enum]::Parse($interpreterType, 'NCalc')))
-Click-Button $boolReturnMode
+Click-Button $boolReturnNumericMode
 if (-not $boolReturn.FixedBoolean -or $boolReturnFixed.SelectedIndex -ne 1 -or
     $boolReturn.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed') -or
     $boolReturn.ReturnFormula.Expression -ne 'true') {
