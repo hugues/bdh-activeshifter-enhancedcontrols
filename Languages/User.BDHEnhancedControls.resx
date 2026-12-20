@@ -18,6 +18,7 @@
   <data name="BDHEnhancedControls_FilterMaxOutput" xml:space="preserve"><value>Max output</value></data>
   <data name="BDHEnhancedControls_FilterUseFormula" xml:space="preserve"><value>Use NCalc formula</value></data>
   <data name="BDHEnhancedControls_FilterUseNumber" xml:space="preserve"><value>Use numeric value</value></data>
+  <data name="BDHEnhancedControls_UnsupportedBlock" xml:space="preserve"><value>Unsupported block: its data is preserved. If enabled, dynamic updates for this parameter are paused. Use a compatible plugin version.</value></data>
   <data name="BDHEnhancedControls_UseFormula" xml:space="preserve"><value>Use formula</value></data>
   <data name="BDHEnhancedControls_UseFixedValue" xml:space="preserve"><value>Use fixed value</value></data>
   <data name="BDHEnhancedControls_DownloadUpdate" xml:space="preserve"><value>Download update installer</value></data>
@@ -38,6 +39,12 @@
   <data name="BDHEnhancedControls_EnableByDefault" xml:space="preserve"><value>Enabled</value></data>
   <data name="BDHEnhancedControls_CurrentValue" xml:space="preserve"><value>Current value</value></data>
   <data name="BDHEnhancedControls_Unavailable" xml:space="preserve"><value>Unavailable</value></data>
+  <data name="BDHEnhancedControls_ValueError" xml:space="preserve"><value>Error</value></data>
+  <data name="BDHEnhancedControls_ValueNotAvailable" xml:space="preserve"><value>N/A</value></data>
+  <data name="BDHEnhancedControls_ConditionFormulaExpected" xml:space="preserve"><value>Condition formula must return true, false, 1 or 0.</value></data>
+  <data name="BDHEnhancedControls_BooleanFormulaExpected" xml:space="preserve"><value>Return formula must produce true, false, 1 or 0.</value></data>
+  <data name="BDHEnhancedControls_NumericFormulaExpected" xml:space="preserve"><value>Return formula must produce a finite number.</value></data>
+  <data name="BDHEnhancedControls_FormulaEvaluationFailed" xml:space="preserve"><value>Formula evaluation failed.</value></data>
   <data name="BDHEnhancedControls_ActiveShifterMissing" xml:space="preserve"><value>The official BDH Active Shifter plugin could not be loaded. Install it and restart SimHub. See the SimHub log for details.</value></data>
   <data name="BDHEnhancedControls_Enabled" xml:space="preserve"><value>Enabled</value></data>
   <data name="BDHEnhancedControls_Disabled" xml:space="preserve"><value>Disabled</value></data>

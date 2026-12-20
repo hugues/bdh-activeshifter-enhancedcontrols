@@ -41,14 +41,17 @@ $failed.SetException((New-Object System.Exception('Simulated network failure')))
 $responses.Enqueue($failed.Task)
 $pending = New-Object 'System.Threading.Tasks.TaskCompletionSource[string]'
 $responses.Enqueue($pending.Task)
-$responses.Enqueue([System.Threading.Tasks.Task]::FromResult((New-ReleaseJson '0.8.1.3' $true)))
+$responses.Enqueue([System.Threading.Tasks.Task]::FromResult((New-ReleaseJson '0.8.1.4' $true)))
 $state = @{ Calls = 0 }
 $fetch = [Func[System.Threading.Tasks.Task[string]]] {
     $state.Calls++
     return $responses.Dequeue()
 }
 $plugin = [Activator]::CreateInstance($pluginType)
-$panel = $pluginType.GetMethod('CreateInformationsPanel', $flags).Invoke($plugin, [object[]]@($null, $fetch))
+$createInformations = $pluginType.GetMethods($flags) | Where-Object {
+    $_.Name -eq 'CreateInformationsPanel' -and $_.GetParameters().Count -eq 3
+} | Select-Object -First 1
+$panel = $createInformations.Invoke($plugin, [object[]]@($null, $fetch, '0.8.1.4'))
 $section = $panel.Children[1]
 $latest = $section.Children[1]
 $check = $section.Children[2]
@@ -90,7 +93,7 @@ if (-not $check.IsEnabled -or $latest.Text -ne '0.8.5' -or $download.Tag -notlik
     throw 'The completed asynchronous check did not update the page.'
 }
 Click-Check
-if ($latest.Text -ne '0.8.1.3' -or $download.Visibility -ne 'Collapsed' -or $null -ne $download.Tag) {
+if ($latest.Text -ne '0.8.1.4' -or $download.Visibility -ne 'Collapsed' -or $null -ne $download.Tag) {
     throw 'An up-to-date release left a stale download visible.'
 }
 Write-Output 'Update check tests passed.'

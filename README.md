@@ -143,12 +143,17 @@ If the build fails:
   Review each imported profile's game and car selections in the manager: the former car model text may not
   be the car ID expected by SimHub, and native automatic-selection rules differ from the previous ones.
   Native profiles are stored in SimHub's common plugin settings.
+  Blocks created by a newer or experimental plugin version are preserved. When such a block is enabled,
+  dynamic updates for its parameter are paused until the profile is opened in a compatible version or the
+  parameter is switched to manual mode.
 
 Each parameter needs at least one condition before dynamic mode can be enabled.
 Dynamic conditions continue to be evaluated while the shifter is disconnected.
 Only one warning is logged per disconnection; it can be logged again after reconnecting.
-Each block header shows its effective return value when executed; an empty field means no value was returned.
-A blank return formula returns `0` for numeric parameters and `false` for Haptics.
+Enabled return blocks display their evaluated values, including when another block supplies the parameter value.
+Disabled blocks and their descendants are not evaluated. Applied return values use the accent color; invalid
+values show `Error` in red and empty or unavailable values show `N/A` in gray. Hover over an error to see its diagnostic.
+A blank return formula displays `N/A` but returns `0` for numeric parameters and `false` for Haptics when selected.
 Numeric return values and intermediate filter outputs may be decimal or outside `0-1000`; only the final
 value sent to a numeric parameter is rounded and clamped to `0-1000`.
 Filter blocks apply a SimHub response curve to the first value returned by their children. Their minimum and

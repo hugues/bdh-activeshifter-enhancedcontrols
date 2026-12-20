@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -12,6 +13,7 @@ using Newtonsoft.Json.Linq;
 using SimHub.Plugins;
 using SimHub.Plugins.GenericResponseFilters;
 using SimHub.Plugins.OutputPlugins.Dash.GLCDTemplating;
+using SimHub.Plugins.OutputPlugins.Dash.TemplatingCommon;
 using SimHub.Plugins.ProfilesCommon;
 using User.BDHEnhancedControls;
 
@@ -217,6 +219,88 @@ internal static class Program
             "User.ActiveShifter.dll"));
         Type deviceType = official.GetType("User.ActiveShifter.DeviceSettings", true);
         object device = Activator.CreateInstance(deviceType);
+        string unsupportedJson = "{\"Kind\":999,\"Name\":\"Future filter\",\"Enabled\":true," +
+            "\"ResponseCurve\":{\"Points\":[0.25,0.75]},\"MinInput\":{\"Mode\":1,\"Value\":-100.5}," +
+            "\"Children\":[{\"Kind\":1,\"FixedValue\":123.5,\"FutureData\":{\"Nested\":true}}]}";
+        var compatibilityPlugin = new BDHEnhancedControlsPlugin();
+        var compatibilityState = (DynamicSettings)typeof(BDHEnhancedControlsPlugin).GetField("_dynamicSettings", flags).GetValue(compatibilityPlugin);
+        compatibilityState.Values["Haptics"].AutoUpdateEnabled = false;
+        var compatibilityProfile = new ParameterProfile();
+        var unsupportedNumeric = JsonConvert.DeserializeObject<ConditionBlock>(unsupportedJson);
+        var unsupportedBoolean = JsonConvert.DeserializeObject<ConditionBlock>(unsupportedJson);
+        var compatibilityNumeric = new ConditionalValue { AutoUpdateEnabled = true, DefaultValue = 245 };
+        var compatibilityBoolean = new ConditionalValue { AutoUpdateEnabled = true };
+        compatibilityNumeric.Blocks.Add(unsupportedNumeric);
+        compatibilityNumeric.Blocks.Add(new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 999 });
+        compatibilityBoolean.Blocks.Add(unsupportedBoolean);
+        compatibilityProfile.Values["Spring Strength"] = compatibilityNumeric;
+        compatibilityProfile.Values["Haptics"] = compatibilityBoolean;
+        typeof(BDHEnhancedControlsPlugin).GetMethod("ApplyProfile", flags).Invoke(compatibilityPlugin, new object[] { compatibilityProfile });
+        var appliedNumeric = compatibilityState.Values["Spring Strength"];
+        var appliedBoolean = compatibilityState.Values["Haptics"];
+        Require(appliedNumeric.AutoUpdateEnabled && appliedBoolean.AutoUpdateEnabled,
+            "Loading a profile with unsupported blocks must preserve its dynamic mode.");
+        var savedCompatibility = (JObject)typeof(BDHEnhancedControlsPlugin).GetMethod("CaptureNativeProfileValues", flags)
+            .Invoke(compatibilityPlugin, null);
+        var originalUnsupported = JObject.Parse(unsupportedJson);
+        foreach (string parameterName in new[] { "Spring Strength", "Haptics" })
+        {
+            var savedBlock = (JObject)savedCompatibility[parameterName]["Blocks"][0];
+            bool fieldsPreserved = savedBlock["ResponseCurve"] != null &&
+                savedBlock["MinInput"] != null &&
+                savedBlock["Children"][0]["FixedValue"] != null &&
+                (Math.Abs(Convert.ToDouble(savedBlock["Children"][0]["FixedValue"], CultureInfo.InvariantCulture) - 123.5) < 0.0001) &&
+                JToken.DeepEquals(savedBlock["Children"][0]["FutureData"], originalUnsupported["Children"][0]["FutureData"]);
+            Require(fieldsPreserved,
+                "Unsupported block data and nested decimal values must survive profile application and capture. Saved fields: " +
+                string.Join(",", savedBlock.Properties().Select(property => property.Name)) +
+                "; child fields: " + string.Join(",", ((JObject)savedBlock["Children"][0]).Properties().Select(property => property.Name)) +
+                "; fixed: " + savedBlock["Children"][0]["FixedValue"]);
+        }
+        var compatibilityDevice = Activator.CreateInstance(deviceType);
+        deviceType.GetProperty("SpringStrength").SetValue(compatibilityDevice, 432);
+        deviceType.GetProperty("IsEnabled").SetValue(compatibilityDevice, true);
+        var updateCompatibility = typeof(BDHEnhancedControlsPlugin).GetMethod("UpdateDynamicSettings", flags);
+        updateCompatibility.Invoke(compatibilityPlugin, new[] { compatibilityDevice });
+        Require((int)deviceType.GetProperty("SpringStrength").GetValue(compatibilityDevice) == 432 &&
+            (bool)deviceType.GetProperty("IsEnabled").GetValue(compatibilityDevice),
+            "Unsupported active blocks must not change the device's numeric or boolean values.");
+        var setCompatibilityMode = typeof(BDHEnhancedControlsPlugin).GetMethod("SetAutoUpdate", flags);
+        setCompatibilityMode.Invoke(compatibilityPlugin, new object[] { null, "Haptics", false });
+        updateCompatibility.Invoke(compatibilityPlugin, new[] { compatibilityDevice });
+        Require(!(bool)deviceType.GetProperty("IsEnabled").GetValue(compatibilityDevice),
+            "Manual Haptics control must remain available when a profile contains an unsupported block.");
+        deviceType.GetProperty("IsEnabled").SetValue(compatibilityDevice, true);
+        setCompatibilityMode.Invoke(compatibilityPlugin, new object[] { null, "Haptics", true });
+        updateCompatibility.Invoke(compatibilityPlugin, new[] { compatibilityDevice });
+        Require(appliedBoolean.AutoUpdateEnabled && (bool)deviceType.GetProperty("IsEnabled").GetValue(compatibilityDevice),
+            "An unsupported Haptics block must pause updates after dynamic mode is re-enabled.");
+        setCompatibilityMode.Invoke(compatibilityPlugin, new object[] { null, "Spring Strength", false });
+        updateCompatibility.Invoke(compatibilityPlugin, new[] { compatibilityDevice });
+        Require((int)deviceType.GetProperty("SpringStrength").GetValue(compatibilityDevice) == 245,
+            "Manual numeric control must remain available when a profile contains an unsupported block.");
+        appliedNumeric.Blocks[0].Enabled = false;
+        appliedNumeric.Blocks.RemoveAt(1);
+        appliedNumeric.Blocks.Add(new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 450.5 });
+        setCompatibilityMode.Invoke(compatibilityPlugin, new object[] { null, "Spring Strength", true });
+        updateCompatibility.Invoke(compatibilityPlugin, new[] { compatibilityDevice });
+        Require((int)deviceType.GetProperty("SpringStrength").GetValue(compatibilityDevice) == 451 &&
+            appliedNumeric.Blocks[1].FixedValue == 450.5,
+            "An inactive unsupported block must not prevent rounded updates or change saved decimal values.");
+        var nestedUnsupported = appliedNumeric.Blocks[0];
+        appliedNumeric.Blocks.RemoveAt(0);
+        nestedUnsupported.Enabled = true;
+        var compatibilityGroup = new ConditionBlock { Kind = ConditionBlockKind.Conditional };
+        compatibilityGroup.Children.Add(nestedUnsupported);
+        appliedNumeric.Blocks.Insert(0, compatibilityGroup);
+        deviceType.GetProperty("SpringStrength").SetValue(compatibilityDevice, 777);
+        updateCompatibility.Invoke(compatibilityPlugin, new[] { compatibilityDevice });
+        Require((int)deviceType.GetProperty("SpringStrength").GetValue(compatibilityDevice) == 777,
+            "An enabled nested unsupported block must pause dynamic updates.");
+        compatibilityGroup.Enabled = false;
+        updateCompatibility.Invoke(compatibilityPlugin, new[] { compatibilityDevice });
+        Require((int)deviceType.GetProperty("SpringStrength").GetValue(compatibilityDevice) == 451,
+            "An unsupported block inside a disabled group must not pause supported updates.");
         typeof(BDHEnhancedControlsPlugin).GetMethod("UpdateDynamicSettings", flags).Invoke(plugin, new[] { device });
         Require((int)deviceType.GetProperty("SpringStrength").GetValue(device) == 800,
             "A manual value from the selected profile was not applied to the shifter.");
@@ -227,6 +311,7 @@ internal static class Program
         settings.CurrentProfile = first;
         var engine = typeof(BDHEnhancedControlsPlugin).GetField("_formulaEngine", flags);
         engine.SetValue(plugin, Activator.CreateInstance(engine.FieldType));
+        typeof(BDHEnhancedControlsPlugin).GetMethod("AttachFormulaDiagnostics", flags).Invoke(plugin, null);
 
         var evaluateNumeric = typeof(BDHEnhancedControlsPlugin).GetMethod("EvaluateConditionalNumeric", flags);
         var unboundedLeaf = new ConditionBlock { Kind = ConditionBlockKind.ReturnValue };
@@ -492,6 +577,7 @@ internal static class Program
             FixedBoolean = true
         });
         var emptyEffectiveValue = typeof(ConditionBlock).GetField("EffectiveValue", flags);
+        var emptyValue = typeof(ConditionBlock).GetField("IsEmptyValue", flags);
         foreach (var expression in new[]
         {
             new ExpressionValue("", Interpreter.NCalc),
@@ -502,7 +588,7 @@ internal static class Program
         {
             emptyFormulaLeaf.ReturnFormula = expression;
             Require((int)evaluateNumeric.Invoke(emptyFormulaPlugin, new object[] { "Spring Strength", emptyFormulaSetting }) == 0 &&
-                (int)emptyEffectiveValue.GetValue(emptyFormulaLeaf) == 0,
+                (int)emptyEffectiveValue.GetValue(emptyFormulaLeaf) == 0 && (bool)emptyValue.GetValue(emptyFormulaLeaf),
                 "A blank return formula must return zero, even without an initialized formula engine.");
             Require(!(bool)evaluateBoolean.Invoke(emptyFormulaPlugin, new object[] { "Haptics", emptyFormulaSetting }) &&
                 !(bool)emptyEffectiveValue.GetValue(emptyFormulaLeaf),
@@ -549,7 +635,132 @@ internal static class Program
         Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue }) == 123 &&
             effectiveValue.GetValue(outerGroup) == null && effectiveValue.GetValue(innerGroup) == null &&
             effectiveValue.GetValue(innerGroup.Children[0]) == null,
-            "Inactive groups retained a stale effective return value.");
+            "A return in an inactive group must not be evaluated or highlighted.");
+        var invalidInactiveLeaf = innerGroup.Children[0];
+        invalidInactiveLeaf.ReturnMode = ReturnValueMode.Formula;
+        invalidInactiveLeaf.ReturnFormula = new ExpressionValue("1 + )", Interpreter.NCalc);
+        var inactiveValueError = typeof(ConditionBlock).GetField("ValueError", flags);
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue }) == 123 &&
+            !(bool)inactiveValueError.GetValue(invalidInactiveLeaf) &&
+            effectiveValue.GetValue(invalidInactiveLeaf) == null,
+            "An invalid formula under a false condition must not generate an error or value.");
+        invalidInactiveLeaf.ReturnMode = ReturnValueMode.Fixed;
+        invalidInactiveLeaf.FixedValue = 321;
+
+        var winningLeaf = new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 400 };
+        var laterLeaf = new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 700 };
+        var disabledGroup = new ConditionBlock { Kind = ConditionBlockKind.Conditional, Enabled = false };
+        var disabledLeaf = new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 900 };
+        disabledGroup.Children.Add(disabledLeaf);
+        var invalidLeaf = new ConditionBlock
+        {
+            Kind = ConditionBlockKind.ReturnValue,
+            ReturnMode = ReturnValueMode.Formula,
+            ReturnFormula = new ExpressionValue("'not a number'", Interpreter.NCalc)
+        };
+        nestedValue.Blocks.Clear();
+        nestedValue.Blocks.Add(winningLeaf);
+        nestedValue.Blocks.Add(laterLeaf);
+        nestedValue.Blocks.Add(disabledGroup);
+        nestedValue.Blocks.Add(invalidLeaf);
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue }) == 400 &&
+            Convert.ToDouble(effectiveValue.GetValue(laterLeaf)) == 700 && effectiveValue.GetValue(disabledLeaf) == null,
+            "Previewing later returns must preserve the first result and skip disabled subtrees.");
+        var isReturned = typeof(ConditionBlock).GetField("IsReturned", flags);
+        var valueError = typeof(ConditionBlock).GetField("ValueError", flags);
+        var errorDetails = typeof(ConditionBlock).GetField("ValueErrorDetails", flags);
+        Require((bool)isReturned.GetValue(winningLeaf) && !(bool)isReturned.GetValue(laterLeaf) &&
+            (bool)valueError.GetValue(invalidLeaf) &&
+            ((string)errorDetails.GetValue(invalidLeaf)).Contains("finite number"),
+            "Returned, previewed, and invalid values must retain distinct states.");
+        string formulaDiagnostic = null;
+        var formulaEngine = (NCalcEngineBase)engine.GetValue(plugin);
+        EventHandler<SimHub.Plugins.OutputPlugins.Dash.TemplatingCommon.ErrorEventArgs> errorHandler =
+            (sender, args) => formulaDiagnostic = args.Message;
+        formulaEngine.OnError += errorHandler;
+        try
+        {
+            invalidLeaf.ReturnFormula = new ExpressionValue("1 + )", Interpreter.NCalc);
+            evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue });
+            Require(!string.IsNullOrWhiteSpace(formulaDiagnostic), "The SimHub engine did not provide a formula diagnostic.");
+            Require((bool)valueError.GetValue(invalidLeaf) && (string)errorDetails.GetValue(invalidLeaf) == formulaDiagnostic,
+                "The complete NCalc diagnostic was not saved on the failing block.");
+            string previousDiagnostic = formulaDiagnostic;
+            formulaDiagnostic = null;
+            evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue });
+            Require((bool)valueError.GetValue(invalidLeaf) && (string)errorDetails.GetValue(invalidLeaf) == previousDiagnostic,
+                "The NCalc diagnostic must survive the engine's repeated-error suppression.");
+            formulaDiagnostic = null;
+            invalidLeaf.ReturnFormula = new ExpressionValue("return (", Interpreter.Javascript);
+            evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue });
+            Require((bool)valueError.GetValue(invalidLeaf) && !string.IsNullOrWhiteSpace(formulaDiagnostic) &&
+                (string)errorDetails.GetValue(invalidLeaf) == formulaDiagnostic && formulaDiagnostic.Contains("Expression (JS)"),
+                "The JavaScript diagnostic was not saved on the failing block.");
+            previousDiagnostic = formulaDiagnostic;
+            evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue });
+            Require((bool)valueError.GetValue(invalidLeaf) && (string)errorDetails.GetValue(invalidLeaf) == previousDiagnostic,
+                "The JavaScript diagnostic must survive repeated evaluation.");
+            invalidLeaf.ReturnFormula = new ExpressionValue("234", Interpreter.NCalc);
+            evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue });
+            Require(!(bool)valueError.GetValue(invalidLeaf) && errorDetails.GetValue(invalidLeaf) == null &&
+                Convert.ToDouble(effectiveValue.GetValue(invalidLeaf)) == 234,
+                "Correcting a formula must clear its previous diagnostic.");
+        }
+        finally { formulaEngine.OnError -= errorHandler; }
+        var precheckedFormula = new ExpressionValue("7 + )", Interpreter.NCalc);
+        formulaEngine.ParseValue(precheckedFormula, () => "BDH Active Shifter - Enhanced Controls: Spring Strength");
+        var findDiagnostic = typeof(BDHEnhancedControlsPlugin).GetMethod("FindRecentFormulaDiagnostic", flags);
+        Require(findDiagnostic.Invoke(plugin, new object[] { "Grinding Strength", precheckedFormula }) == null &&
+            findDiagnostic.Invoke(plugin, new object[] { "Spring Strength", new ExpressionValue("70 + )", Interpreter.NCalc) }) == null,
+            "A cached diagnostic must not leak to a different parameter or expression.");
+        invalidLeaf.ReturnFormula = precheckedFormula;
+        evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue });
+        Require((bool)valueError.GetValue(invalidLeaf) && ((string)errorDetails.GetValue(invalidLeaf)).Contains("7 + )"),
+            "A diagnostic emitted before block evaluation must remain available for the tooltip.");
+        var invalidCondition = new ConditionBlock
+        {
+            Kind = ConditionBlockKind.Conditional,
+            ConditionFormula = new ExpressionValue("2 + )", Interpreter.NCalc)
+        };
+        invalidCondition.Children.Add(new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 800 });
+        nestedValue.Blocks.Clear();
+        nestedValue.Blocks.Add(invalidCondition);
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue }) == 123 &&
+            (bool)valueError.GetValue(invalidCondition) &&
+            ((string)errorDetails.GetValue(invalidCondition)).Contains("2 + )"),
+            "An invalid condition must report its diagnostic and preserve the fallback.");
+        invalidCondition.ConditionFormula = new ExpressionValue("true", Interpreter.NCalc);
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue }) == 800 &&
+            !(bool)valueError.GetValue(invalidCondition) && errorDetails.GetValue(invalidCondition) == null,
+            "Correcting a condition must clear its previous diagnostic.");
+        Require(!JsonConvert.SerializeObject(nestedValue).Contains("ValueErrorDetails"),
+            "Transient formula diagnostics must not be serialized into profiles.");
+        var invalidBoolean = new ConditionBlock
+        {
+            Kind = ConditionBlockKind.ReturnValue,
+            ReturnMode = ReturnValueMode.Formula,
+            ReturnFormula = new ExpressionValue("'not a boolean'", Interpreter.NCalc)
+        };
+        var invalidBooleanSetting = new ConditionalValue { AutoUpdateEnabled = true, DefaultBoolean = false };
+        invalidBooleanSetting.Blocks.Add(invalidBoolean);
+        Require(!(bool)evaluateBoolean.Invoke(plugin, new object[] { "Haptics", invalidBooleanSetting }) &&
+            (bool)valueError.GetValue(invalidBoolean) &&
+            ((string)errorDetails.GetValue(invalidBoolean)).Contains("true, false, 1 or 0"),
+            "An invalid boolean return must expose its expected value types.");
+
+        var previewPlugin = new BDHEnhancedControlsPlugin();
+        var previewState = (DynamicSettings)typeof(BDHEnhancedControlsPlugin).GetField("_dynamicSettings", flags).GetValue(previewPlugin);
+        var previewSetting = previewState.Values["Spring Strength"];
+        previewSetting.AutoUpdateEnabled = false;
+        previewSetting.OverrideValue = 333;
+        var previewLeaf = new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 654 };
+        previewSetting.Blocks.Add(previewLeaf);
+        var previewDevice = Activator.CreateInstance(deviceType);
+        deviceType.GetProperty("SpringStrength").SetValue(previewDevice, 777);
+        typeof(BDHEnhancedControlsPlugin).GetMethod("UpdateDynamicSettings", flags).Invoke(previewPlugin, new[] { previewDevice });
+        Require(Convert.ToDouble(effectiveValue.GetValue(previewLeaf)) == 654 && !(bool)isReturned.GetValue(previewLeaf) &&
+            (int)deviceType.GetProperty("SpringStrength").GetValue(previewDevice) == 777,
+            "Manual mode must preview enabled returns without changing the device value.");
 
         var formulaLeaf = new ConditionBlock
         {

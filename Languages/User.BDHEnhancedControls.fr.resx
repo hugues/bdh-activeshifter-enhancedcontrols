@@ -18,6 +18,7 @@
   <data name="BDHEnhancedControls_FilterMaxOutput" xml:space="preserve"><value>Sortie max.</value></data>
   <data name="BDHEnhancedControls_FilterUseFormula" xml:space="preserve"><value>Utiliser une formule NCalc</value></data>
   <data name="BDHEnhancedControls_FilterUseNumber" xml:space="preserve"><value>Utiliser une valeur numérique</value></data>
+  <data name="BDHEnhancedControls_UnsupportedBlock" xml:space="preserve"><value>Bloc non pris en charge : ses données sont conservées. S'il est actif, les mises à jour dynamiques de ce paramètre sont suspendues. Utilisez une version compatible du plugin.</value></data>
   <data name="BDHEnhancedControls_UseFormula" xml:space="preserve"><value>Utiliser une formule</value></data>
   <data name="BDHEnhancedControls_UseFixedValue" xml:space="preserve"><value>Utiliser une valeur fixe</value></data>
   <data name="BDHEnhancedControls_DownloadUpdate" xml:space="preserve"><value>Télécharger l'installateur de mise à jour</value></data>
@@ -38,6 +39,12 @@
   <data name="BDHEnhancedControls_EnableByDefault" xml:space="preserve"><value>Activé</value></data>
   <data name="BDHEnhancedControls_CurrentValue" xml:space="preserve"><value>Valeur courante</value></data>
   <data name="BDHEnhancedControls_Unavailable" xml:space="preserve"><value>Indisponible</value></data>
+  <data name="BDHEnhancedControls_ValueError" xml:space="preserve"><value>Erreur</value></data>
+  <data name="BDHEnhancedControls_ValueNotAvailable" xml:space="preserve"><value>N/A</value></data>
+  <data name="BDHEnhancedControls_ConditionFormulaExpected" xml:space="preserve"><value>La condition doit retourner true, false, 1 ou 0.</value></data>
+  <data name="BDHEnhancedControls_BooleanFormulaExpected" xml:space="preserve"><value>La formule de retour doit produire true, false, 1 ou 0.</value></data>
+  <data name="BDHEnhancedControls_NumericFormulaExpected" xml:space="preserve"><value>La formule de retour doit produire un nombre fini.</value></data>
+  <data name="BDHEnhancedControls_FormulaEvaluationFailed" xml:space="preserve"><value>L'évaluation de la formule a échoué.</value></data>
   <data name="BDHEnhancedControls_ActiveShifterMissing" xml:space="preserve"><value>Le plugin officiel BDH Active Shifter n'a pas pu être chargé. Installez-le et redémarrez SimHub. Consultez le journal SimHub pour plus de détails.</value></data>
   <data name="BDHEnhancedControls_Enabled" xml:space="preserve"><value>Activé</value></data>
   <data name="BDHEnhancedControls_Disabled" xml:space="preserve"><value>Désactivé</value></data>

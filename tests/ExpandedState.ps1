@@ -91,16 +91,9 @@ $pluginType.GetMethod('AddHapticsSection', $flags).Invoke(
     $plugin, [object[]]@($parent.PSObject.BaseObject, $refresh)) | Out-Null
 $layout = $parent.Children[0].Child
 $header = $layout.Children[0]
-$toggle = $header.Children | Where-Object {
-    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 1
-} | Select-Object -First 1
-if ($null -eq $toggle) { throw 'The haptics value toggle is missing.' }
-$event = New-Object System.Windows.Input.MouseButtonEventArgs(
-    [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
-$event.RoutedEvent = [System.Windows.UIElement]::MouseLeftButtonDownEvent
-$toggle.RaiseEvent($event)
-if ($state.Values['Haptics'].DefaultBoolean -or $toggle.IsEnabled) {
-    throw 'The haptics value toggle must not change the fallback in dynamic mode.'
+$popup = $header.Children | Where-Object { $_ -is [System.Windows.Controls.Primitives.Popup] } | Select-Object -First 1
+if ($null -eq $popup -or $popup.Child.Child -isnot [System.Windows.Controls.ComboBox]) {
+    throw 'The haptics value editor must use an Enabled/Disabled selector.'
 }
 $conditionBlockType = $assembly.GetType('User.BDHEnhancedControls.ConditionBlock', $true)
 $defaultBlock = [Newtonsoft.Json.JsonConvert]::DeserializeObject('{}', $conditionBlockType)
