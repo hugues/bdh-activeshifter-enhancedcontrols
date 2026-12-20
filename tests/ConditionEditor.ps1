@@ -444,10 +444,12 @@ if (-not $collapsedLeaf.IsExpanded -or $collapsedLeafRoot.Children[1].Visibility
     throw 'A restored collapsed return-value block must open when clicked.'
 }
 $returnValueLabels = $pluginType.GetField('_conditionReturnValueLabels', $flags).GetValue($plugin)
+$returnSliderUpdates = $pluginType.GetField('_conditionReturnSliderUpdates', $flags).GetValue($plugin)
 $expansionUpdates = $pluginType.GetField('_conditionExpansionUpdates', $flags).GetValue($plugin)
 $collapsedActions = $collapsedTitle.Children | Where-Object { $_ -is [System.Windows.Controls.StackPanel] }
 Click-Button $collapsedActions.Children[2]
 if ($returnValueLabels.ContainsKey($collapsedBlock) -or $returnValueLabels.ContainsKey($collapsedChild) -or
+    $returnSliderUpdates.ContainsKey($collapsedBlock) -or $returnSliderUpdates.ContainsKey($collapsedChild) -or
     $expansionUpdates.ContainsKey($collapsedBlock) -or $expansionUpdates.ContainsKey($collapsedChild)) {
     throw 'Deleting a group must release its labels and expansion handlers for the entire subtree.'
 }
@@ -619,13 +621,25 @@ $valueClick = New-Object System.Windows.Input.MouseButtonEventArgs(
     [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
 $valueClick.RoutedEvent = [System.Windows.UIElement]::MouseLeftButtonDownEvent
 $leafValueBox.RaiseEvent($valueClick)
-$quickNumeric = $leafPopup.Child.Child
+$quickNumeric = $leafPopup.Child.Child.Children[0].Content
 if (-not $valueClick.Handled -or $quickNumeric.GetType().Name -ne 'NumericUpDown') {
     throw 'Clicking a fixed return value must open its numeric editor.'
 }
 $quickNumeric.Value = 625
 if ($leaf.FixedValue -ne 625 -or $leafFixedInput.Value -ne 625 -or $leafSlider.Value -ne 625) {
     throw 'Editing a quick numeric return must update the model and both editors.'
+}
+$quickModes = $leafPopup.Child.Child.Children[1]
+Click-Button $quickModes.Children[1]
+if ($leaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Formula') -or
+    -not $formulaType.IsInstanceOfType($leafPopup.Child.Child.Children[0].Content) -or
+    $leafFormulaMode.Background.Opacity -ne 0.5) {
+    throw 'The quick fx button must update the editor and selected mode.'
+}
+Click-Button $quickModes.Children[0]
+if ($leaf.ReturnMode -ne [Enum]::Parse($returnMode, 'Fixed') -or
+    -not [object]::ReferenceEquals($leafPopup.Child.Child.Children[0].Content, $quickNumeric)) {
+    throw 'The quick numeric button must restore the fixed editor.'
 }
 $leafFixedInput.Value = 750
 $leafValueLabel = $leafValueBox.Child
@@ -766,7 +780,7 @@ $formulaClick = New-Object System.Windows.Input.MouseButtonEventArgs(
     [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
 $formulaClick.RoutedEvent = [System.Windows.UIElement]::MouseLeftButtonDownEvent
 $secondValueBox.RaiseEvent($formulaClick)
-$quickFormula = $secondPopup.Child.Child
+$quickFormula = $secondPopup.Child.Child.Children[0].Content
 if (-not $formulaClick.Handled -or -not $formulaType.IsInstanceOfType($quickFormula)) {
     throw 'Clicking a formula return value must open its formula editor.'
 }
@@ -1184,10 +1198,11 @@ $boolClick = New-Object System.Windows.Input.MouseButtonEventArgs(
     [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
 $boolClick.RoutedEvent = [System.Windows.UIElement]::MouseLeftButtonDownEvent
 $boolValueBox.RaiseEvent($boolClick)
-if (-not $boolClick.Handled -or $boolPopup.Child.Child -isnot [System.Windows.Controls.ComboBox]) {
+$quickBool = $boolPopup.Child.Child.Children[0].Content
+if (-not $boolClick.Handled -or $quickBool -isnot [System.Windows.Controls.ComboBox]) {
     throw 'Clicking a boolean return value must open its Enabled/Disabled selector.'
 }
-$boolPopup.Child.Child.SelectedIndex = 0
+$quickBool.SelectedIndex = 0
 if ($boolReturn.FixedBoolean -or $boolReturnFixed.SelectedIndex -ne 0) {
     throw 'The quick boolean selector must update the model and normal editor.'
 }

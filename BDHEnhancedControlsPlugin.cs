@@ -2245,6 +2245,8 @@ namespace User.BDHEnhancedControls
                     if (!ReferenceEquals(quickFormula.Expression, formula.Expression)) quickFormula.Expression = formula.Expression;
                 });
             UIElement quickFixedEditor = null;
+            var quickValueHost = new ContentControl();
+            StackPanel quickModes = null;
 
             if (block.Kind == ConditionBlockKind.Conditional)
             {
@@ -2375,6 +2377,7 @@ namespace User.BDHEnhancedControls
                 compactModes.Visibility = block.IsExpanded ? Visibility.Collapsed : Visibility.Visible;
                 Grid.SetColumn(compactModes, 3);
                 title.Children.Add(compactModes);
+                quickModes = CreateValueModeSelector(setMode, out Action<ReturnValueMode> updateQuickModes);
 
                 updateMode = () =>
                 {
@@ -2383,6 +2386,8 @@ namespace User.BDHEnhancedControls
                     formulaArea.Visibility = fixedMode ? Visibility.Collapsed : Visibility.Visible;
                     updateButtons(block.ReturnMode);
                     updateCompactModes(block.ReturnMode);
+                    updateQuickModes(block.ReturnMode);
+                    quickValueHost.Content = fixedMode ? quickFixedEditor : quickFormula;
                     updateReturnSlider?.Invoke();
                 };
                 DependencyPropertyDescriptor.FromProperty(FormulaPickerBase.ExpressionProperty, typeof(FormulaPicker))
@@ -2405,12 +2410,22 @@ namespace User.BDHEnhancedControls
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(6)
             };
+            var quickLayout = new Grid();
+            quickLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            quickLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            quickLayout.Children.Add(quickValueHost);
+            if (quickModes != null)
+            {
+                Grid.SetColumn(quickModes, 1);
+                quickLayout.Children.Add(quickModes);
+            }
+            popupBorder.Child = quickLayout;
             valuePopup.Child = popupBorder;
             title.Children.Add(valuePopup);
             returnValueBox.Cursor = Cursors.Hand;
             returnValueBox.MouseLeftButtonDown += (sender, args) =>
             {
-                popupBorder.Child = block.Kind == ConditionBlockKind.ReturnValue && block.ReturnMode == ReturnValueMode.Fixed
+                quickValueHost.Content = block.Kind == ConditionBlockKind.ReturnValue && block.ReturnMode == ReturnValueMode.Fixed
                     ? quickFixedEditor : quickFormula;
                 valuePopup.IsOpen = true;
                 args.Handled = true;
