@@ -992,6 +992,7 @@ namespace User.BDHEnhancedControls
             var layout = new Grid();
             layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var heading = CreateSectionHeading(title);
             var header = new Grid();
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
@@ -1058,15 +1059,16 @@ namespace User.BDHEnhancedControls
             header.Children.Add(heading);
             Grid.SetColumn(blockHandle, 5);
             header.Children.Add(blockHandle);
+            layout.Children.Add(header);
+
             var parameterSeparator = CreateExpandedSeparator();
             parameterSeparator.SetBinding(UIElement.VisibilityProperty, new Binding("IsExpanded")
             {
                 Source = expand,
                 Converter = new BooleanToVisibilityConverter()
             });
-            Grid.SetColumnSpan(parameterSeparator, 6);
-            header.Children.Add(parameterSeparator);
-            layout.Children.Add(header);
+            Grid.SetRow(parameterSeparator, 1);
+            layout.Children.Add(parameterSeparator);
 
             var details = new Grid { Margin = new Thickness(0, 12, 0, 0) };
             details.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -1076,7 +1078,7 @@ namespace User.BDHEnhancedControls
                 Source = expand,
                 Converter = new BooleanToVisibilityConverter()
             });
-            Grid.SetRow(details, 1);
+            Grid.SetRow(details, 2);
             layout.Children.Add(details);
             var dynamicDetails = new StackPanel();
             Grid.SetColumn(dynamicDetails, 1);
@@ -2132,8 +2134,6 @@ namespace User.BDHEnhancedControls
             Grid leafRow = null;
             var blockSeparator = CreateExpandedSeparator();
             blockSeparator.Visibility = block.IsExpanded ? Visibility.Visible : Visibility.Collapsed;
-            Grid.SetColumnSpan(blockSeparator, 7);
-            title.Children.Add(blockSeparator);
             {
                 var expandButton = new SHExpander
                 {
@@ -2195,6 +2195,7 @@ namespace User.BDHEnhancedControls
             title.MouseEnter += (sender, args) => { actions.Visibility = Visibility.Visible; updateActionPosition(); };
             title.MouseLeave += (sender, args) => { actions.Visibility = Visibility.Collapsed; updateActionPosition(); };
             root.Children.Add(title);
+            root.Children.Add(blockSeparator);
 
             formulaArea = new Grid { Margin = new Thickness(28, 2, 8, 2) };
             formulaArea.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 0 });
@@ -2557,8 +2558,8 @@ namespace User.BDHEnhancedControls
             {
                 Height = 1,
                 Background = new SolidColorBrush(Color.FromRgb(24, 24, 24)),
-                VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 5, 0, 0),
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(0, 0, 0, 6),
                 IsHitTestVisible = false
             };
         }

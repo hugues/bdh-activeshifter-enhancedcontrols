@@ -48,13 +48,13 @@ $pluginType.GetMethod('AddDynamicEditor', $flags).Invoke($plugin, [object[]]@(
     $refresh, $bindings.PSObject.BaseObject)) | Out-Null
 $attachDismissal = $pluginType.GetMethod('AttachConditionSelectionDismissal', $flags)
 $attachDismissal.Invoke($plugin, [object[]]@($parent.PSObject.BaseObject))
-$details = $parent.Children[0].Child.Children[1]
-$parameterHeader = $parent.Children[0].Child.Children[0]
-$parameterSeparator = $parameterHeader.Children | Where-Object {
-    $_ -is [System.Windows.Controls.Border] -and $_.Height -eq 1
-}
-if ($null -eq $parameterSeparator -or $parameterSeparator.Visibility -ne [System.Windows.Visibility]::Collapsed -or
-    $parameterSeparator.Margin.Top -ne 5 -or $parameterSeparator.VerticalAlignment -ne [System.Windows.VerticalAlignment]::Top) {
+$parameterLayout = $parent.Children[0].Child
+$details = $parameterLayout.Children[2]
+$parameterHeader = $parameterLayout.Children[0]
+$parameterSeparator = $parameterLayout.Children[1]
+if ($null -eq $parameterSeparator -or $parameterSeparator -isnot [System.Windows.Controls.Border] -or
+    $parameterSeparator.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+    $parameterSeparator.Margin.Bottom -ne 6 -or $parameterSeparator.VerticalAlignment -ne [System.Windows.VerticalAlignment]::Bottom) {
     throw 'The parameter separator must be hidden when the block is collapsed.'
 }
 $conditionBorder = $details.Children[0].Children[0]
@@ -129,7 +129,7 @@ $hapticsRefresh = [Activator]::CreateInstance($refreshType)
 $pluginType.GetMethod('AddDynamicEditor', $flags).Invoke($plugin, [object[]]@(
     $hapticsParent.PSObject.BaseObject, 'Haptics', 'Haptics', $true, $read, $true,
     $hapticsRefresh, $hapticsBindings.PSObject.BaseObject)) | Out-Null
-$hapticsSection = $hapticsParent.Children[0].Child.Children[1].Children[0].Children[0].Child
+$hapticsSection = $hapticsParent.Children[0].Child.Children[2].Children[0].Children[0].Child
 $hapticsActions = $hapticsSection.Children[2]
 $hapticsFallback = $hapticsActions.Children | Where-Object { $_ -is [System.Windows.Controls.ComboBox] }
 $hapticsSetting = $pluginType.GetField('_dynamicSettings', $flags).GetValue($plugin).Values['Haptics']
@@ -170,15 +170,14 @@ if ($parameterSeparator.Visibility -ne [System.Windows.Visibility]::Visible) {
 $groupCard = $list.Children[0]
 $groupRoot = $groupCard.Child
 $groupTitle = $groupRoot.Children[0]
-$groupSeparator = $groupTitle.Children | Where-Object {
-    $_ -is [System.Windows.Controls.Border] -and $_.Height -eq 1
-}
-if ($null -eq $groupSeparator -or $groupSeparator.Visibility -ne [System.Windows.Visibility]::Visible -or
-    $groupSeparator.Margin.Top -ne 5) {
+$groupSeparator = $groupRoot.Children[1]
+if ($null -eq $groupSeparator -or $groupSeparator -isnot [System.Windows.Controls.Border] -or
+    $groupSeparator.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $groupSeparator.Margin.Bottom -ne 6) {
     throw 'An expanded block must show its separator.'
 }
-$groupFormulaRow = $groupRoot.Children[1]
-$groupZone = $groupRoot.Children[2]
+$groupFormulaRow = $groupRoot.Children[2]
+$groupZone = $groupRoot.Children[3]
 $groupChildren = $groupZone.Child
 foreach ($zone in @($rootZone, $groupZone)) {
     if ($zone.GetType().Name -ne 'Border' -or $zone.CornerRadius.TopLeft -ne 5 -or
@@ -417,13 +416,13 @@ $collapsedButton = $collapsedTitle.Children | Where-Object {
     $_.GetType().Name -eq 'SHExpander' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 0
 }
 if ($collapsedZone.Visibility -ne [System.Windows.Visibility]::Collapsed -or
-    $collapsedRoot.Children[1].Visibility -ne [System.Windows.Visibility]::Collapsed -or
+    $collapsedRoot.Children[2].Visibility -ne [System.Windows.Visibility]::Collapsed -or
     $collapsedButton.IsExpanded) {
     throw 'A previously collapsed group must restore its collapsed state and chevron.'
 }
 Click-Button $collapsedButton
 if (-not $collapsedBlock.IsExpanded -or $collapsedZone.Visibility -ne [System.Windows.Visibility]::Visible -or
-    $collapsedRoot.Children[1].Visibility -ne [System.Windows.Visibility]::Visible) {
+    $collapsedRoot.Children[2].Visibility -ne [System.Windows.Visibility]::Visible) {
     throw 'A restored collapsed group must expand when its chevron is clicked.'
 }
 $collapsedLeaf = [Activator]::CreateInstance($conditionBlockType)
@@ -446,12 +445,12 @@ if ($initialActiveBox.Child.Children[1].Text -ne '0' -or $initialActiveBox.Backg
 $collapsedLeafButton = $collapsedLeafRoot.Children[0].Children | Where-Object {
     $_.GetType().Name -eq 'SHExpander' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 0
 }
-if ($collapsedLeafRoot.Children[1].Visibility -ne [System.Windows.Visibility]::Collapsed -or
+if ($collapsedLeafRoot.Children[2].Visibility -ne [System.Windows.Visibility]::Collapsed -or
     $collapsedLeafButton.IsExpanded) {
     throw 'A previously collapsed return-value block must restore its collapsed state.'
 }
 Click-Button $collapsedLeafButton
-if (-not $collapsedLeaf.IsExpanded -or $collapsedLeafRoot.Children[1].Visibility -ne [System.Windows.Visibility]::Visible) {
+if (-not $collapsedLeaf.IsExpanded -or $collapsedLeafRoot.Children[2].Visibility -ne [System.Windows.Visibility]::Visible) {
     throw 'A restored collapsed return-value block must open when clicked.'
 }
 $returnValueLabels = $pluginType.GetField('_conditionReturnValueLabels', $flags).GetValue($plugin)
@@ -616,14 +615,13 @@ if (-not [object]::ReferenceEquals($pluginType.GetField('_selectedBlock', $flags
 $selectBlock.Invoke($plugin, [object[]]@($setting, $setting.Blocks, $list.PSObject.BaseObject, $group, $groupCard.PSObject.BaseObject))
 $leafRoot = $leafCard.Child
 $leafTitle = $leafRoot.Children[0]
-$leafSeparator = $leafTitle.Children | Where-Object {
-    $_ -is [System.Windows.Controls.Border] -and $_.Height -eq 1
-}
-if ($null -eq $leafSeparator -or $leafSeparator.Visibility -ne [System.Windows.Visibility]::Visible -or
-    $leafSeparator.Margin.Top -ne 5) {
+$leafSeparator = $leafRoot.Children[1]
+if ($null -eq $leafSeparator -or $leafSeparator -isnot [System.Windows.Controls.Border] -or
+    $leafSeparator.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $leafSeparator.Margin.Bottom -ne 6) {
     throw 'An expanded return block must show its separator.'
 }
-$leafEditor = $leafRoot.Children[1]
+$leafEditor = $leafRoot.Children[2]
 $leafModes = $leafEditor.Children | Where-Object { $_ -is [System.Windows.Controls.StackPanel] }
 $leafNumericMode = $leafModes.Children[0]
 $leafFormulaMode = $leafModes.Children[1]
@@ -808,7 +806,7 @@ $secondLeaf = $group.Children[1]
 $secondLeafCard = $groupChildren.Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and [object]::ReferenceEquals($_.Tag, $secondLeaf)
 } | Select-Object -First 1
-$secondLeafEditor = $secondLeafCard.Child.Children[1]
+$secondLeafEditor = $secondLeafCard.Child.Children[2]
 $secondModes = $secondLeafEditor.Children | Where-Object { $_ -is [System.Windows.Controls.StackPanel] }
 $secondNumericMode = $secondModes.Children[0]
 $secondFormulaMode = $secondModes.Children[1]
@@ -995,7 +993,7 @@ if ($nestedGroup.Children.Count -ne 1 -or
     throw 'Adding a nested return must expand the new block and every ancestor without opening sibling branches.'
 }
 $nestedLeafCard = $nestedGroup.Children[0]
-$nestedLeafVisual = $nestedCard.Child.Children[2].Child.Children | Where-Object {
+$nestedLeafVisual = $nestedCard.Child.Children[3].Child.Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and [object]::ReferenceEquals($_.Tag, $nestedLeafCard)
 } | Select-Object -First 1
 if ($null -eq $nestedLeafVisual -or $nestedCard.Opacity * $nestedLeafVisual.Opacity -ge 1) {
@@ -1009,11 +1007,11 @@ function Assert-BlockExpansion($block, $card, [bool]$expanded) {
     }
     $expectedVisibility = if ($expanded) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
     if ($block.IsExpanded -ne $expanded -or $button.IsExpanded -ne $expanded -or
-        $root.Children[1].Visibility -ne $expectedVisibility) {
+        $root.Children[2].Visibility -ne $expectedVisibility) {
         throw "Expansion state, chevron or content did not match for block '$($block.Name)'."
     }
     if ($block.Kind -eq [Enum]::Parse($blockKind, 'Conditional')) {
-        $zone = $root.Children[2]
+        $zone = $root.Children[3]
         if ($zone.Visibility -ne $expectedVisibility) {
             throw "Child zone did not match the expansion state for '$($block.Name)'."
         }
@@ -1213,12 +1211,12 @@ $boolRefresh = [Activator]::CreateInstance($refreshType)
 $pluginType.GetMethod('AddDynamicEditor', $flags).Invoke($boolPlugin, [object[]]@(
     $boolParent.PSObject.BaseObject, 'Haptics', 'Haptics', $true, $read, $true,
     $boolRefresh, $boolBindings.PSObject.BaseObject)) | Out-Null
-$boolSection = $boolParent.Children[0].Child.Children[1].Children[0].Children[0].Child
+$boolSection = $boolParent.Children[0].Child.Children[2].Children[0].Children[0].Child
 $boolToolbar = $boolSection.Children[0]
 $boolSetting = $pluginType.GetField('_dynamicSettings', $flags).GetValue($boolPlugin).Values['Haptics']
 Click-Button $boolToolbar.Children[0]
 $boolReturn = $boolSetting.Blocks[0]
-$boolReturnEditor = $boolSection.Children[1].Child.Children[0].Child.Children[1]
+$boolReturnEditor = $boolSection.Children[1].Child.Children[0].Child.Children[2]
 $boolReturnFixed = $boolReturnEditor.Children | Where-Object { $_ -is [System.Windows.Controls.ComboBox] }
 $boolReturnModes = $boolReturnEditor.Children | Where-Object { $_ -is [System.Windows.Controls.StackPanel] }
 $boolReturnNumericMode = $boolReturnModes.Children[0]
@@ -1344,7 +1342,7 @@ $pluginType.GetMethod('AddDynamicEditor', $flags).Invoke($lastPlugin, [object[]]
     $lastParent.PSObject.BaseObject, 'Grinding Strength', 'Grinding Strength', $false, $read, $true,
     $lastRefresh, $lastBindings.PSObject.BaseObject)) | Out-Null
 $lastSetting = $pluginType.GetField('_dynamicSettings', $flags).GetValue($lastPlugin).Values['Grinding Strength']
-$lastSection = $lastParent.Children[0].Child.Children[1].Children[0].Children[0].Child
+$lastSection = $lastParent.Children[0].Child.Children[2].Children[0].Children[0].Child
 Click-Button $lastSection.Children[0].Children[0]
 $lastCard = $lastSection.Children[1].Child.Children[0]
 $lastTitle = $lastCard.Child.Children[0]
@@ -1383,7 +1381,7 @@ foreach ($compatibilityCase in @(@('Grinding Strength', $false), @('Haptics', $t
         $compatibilityParent.PSObject.BaseObject, $compatibilityCase[0], $compatibilityCase[0], $compatibilityCase[1],
         $read, $true, $compatibilityRefresh, $compatibilityBindings.PSObject.BaseObject)) | Out-Null
     $compatibilityHeader = $compatibilityParent.Children[0].Child.Children[0]
-    $compatibilitySection = $compatibilityParent.Children[0].Child.Children[1].Children[0].Children[0].Child
+    $compatibilitySection = $compatibilityParent.Children[0].Child.Children[2].Children[0].Children[0].Child
     $unsupportedCard = $compatibilitySection.Children[1].Child.Children[0]
     $compatibilityToggle = $compatibilityHeader.Children | Where-Object { $_.GetType().Name -eq 'SHToggleCheckbox' }
     if ($unsupportedCard.Child.Children[0].Text -ne 'Future filter' -or
