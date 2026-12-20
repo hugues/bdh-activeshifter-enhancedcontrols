@@ -1982,9 +1982,9 @@ namespace User.BDHEnhancedControls
                 Orientation = Orientation.Horizontal,
                 Visibility = Visibility.Collapsed,
                 VerticalAlignment = VerticalAlignment.Center,
-                HorizontalAlignment = HorizontalAlignment.Left
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Background = Brushes.Transparent
             };
-            actions.SetBinding(Panel.BackgroundProperty, new Binding("Background") { Source = card });
             var actionsOffset = new TranslateTransform();
             actions.RenderTransform = actionsOffset;
             Action updateActionPosition = () =>
@@ -1992,6 +1992,20 @@ namespace User.BDHEnhancedControls
                 double position = Math.Max(0, Math.Min(titleText.ActualWidth + titleText.Margin.Left,
                     titleSpace.ActualWidth - actions.ActualWidth));
                 actionsOffset.X = position;
+                if (actions.Visibility == Visibility.Visible && titleText.Visibility == Visibility.Visible)
+                {
+                    double visibleWidth = Math.Min(titleText.ActualWidth, Math.Max(0, position - titleText.Margin.Left));
+                    if (titleText.ActualWidth > 0 && visibleWidth < titleText.ActualWidth)
+                    {
+                        double boundary = visibleWidth / titleText.ActualWidth;
+                        var mask = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+                        mask.GradientStops.Add(new GradientStop(Colors.Black, boundary));
+                        mask.GradientStops.Add(new GradientStop(Colors.Transparent, boundary));
+                        titleText.OpacityMask = mask;
+                    }
+                    else titleText.OpacityMask = null;
+                }
+                else titleText.OpacityMask = null;
             };
             titleText.SizeChanged += (sender, args) => updateActionPosition();
             titleSpace.SizeChanged += (sender, args) => updateActionPosition();

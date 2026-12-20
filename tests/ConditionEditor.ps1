@@ -192,8 +192,8 @@ if ($group.ConditionFormula.Expression -ne '[Gear] > 0') {
     throw 'Editing a group predicate did not update its model.'
 }
 $groupActions = $groupTitle.Children | Where-Object { $_ -is [System.Windows.Controls.StackPanel] }
-if (-not [object]::ReferenceEquals($groupActions.Background, $groupCard.Background)) {
-    throw 'The action background must match the block background.'
+if (-not [object]::ReferenceEquals($groupActions.Background, [System.Windows.Media.Brushes]::Transparent)) {
+    throw 'The action background must reveal the block background without blending it twice.'
 }
 $mouseEnter = New-Object System.Windows.Input.MouseEventArgs([System.Windows.Input.Mouse]::PrimaryDevice, 0)
 $mouseEnter.RoutedEvent = [System.Windows.UIElement]::MouseEnterEvent
@@ -319,7 +319,8 @@ try {
     $actionsPosition = $groupActions.TranslatePoint((New-Object System.Windows.Point(0, 0)), $groupTitle)
     $spacePosition = $titleSpace.TranslatePoint((New-Object System.Windows.Point(0, 0)), $groupTitle)
     if ($actionsPosition.X -lt $spacePosition.X -or
-        $actionsPosition.X + $groupActions.ActualWidth -gt $spacePosition.X + $titleSpace.ActualWidth + 0.1) {
+        $actionsPosition.X + $groupActions.ActualWidth -gt $spacePosition.X + $titleSpace.ActualWidth + 0.1 -or
+        $null -eq $titleText.OpacityMask) {
         throw 'Title actions must stay within the title area.'
     }
     if ($titleText.ActualWidth -lt $titleSpace.ActualWidth - 12 -or
@@ -330,7 +331,7 @@ try {
         (New-Object System.Windows.Point(($titleText.ActualWidth / 2), ($titleText.ActualHeight / 2))), $groupTitle)
     $textHit = [System.Windows.Media.VisualTreeHelper]::HitTest($groupTitle, $textPoint)
     if ($null -eq $textHit -or -not [object]::ReferenceEquals($textHit.VisualHit, $titleText)) {
-        throw "A click on a long title must target the text (hit=$($textHit.VisualHit), point=$textPoint, clip=$($titleText.Clip), actions=$($groupActions.RenderTransform.Value))."
+        throw "A click on a long title must target the text (hit=$($textHit.VisualHit), point=$textPoint, clip=$($titleText.Clip.Rect), text=$($titleText.ActualWidth)x$($titleText.ActualHeight), actions=$($groupActions.RenderTransform.Value))."
     }
     $titleText.Text = $shortTitle
 
@@ -458,8 +459,8 @@ $expectedAccent = $resolvedAccent.ToString()
 $expectedAccentOpacity = $resolvedAccent.Opacity
 $defaultGroupBackground = $groupCard.Background
 $selectBlock.Invoke($plugin, [object[]]@($setting, $setting.Blocks, $list.PSObject.BaseObject, $group, $groupCard.PSObject.BaseObject))
-if (-not [object]::ReferenceEquals($groupActions.Background, $groupCard.Background)) {
-    throw 'The action background must follow the selected block background.'
+if (-not [object]::ReferenceEquals($groupActions.Background, [System.Windows.Media.Brushes]::Transparent)) {
+    throw 'The selected block background must remain visible behind its actions.'
 }
 if ($groupCard.Background.ToString() -ne $expectedAccent -or $groupCard.Background.Opacity -ne 0.5 -or
     $groupCard.BorderBrush.Opacity -ne $expectedAccentOpacity -or $resolvedAccent.Opacity -ne $expectedAccentOpacity) {
