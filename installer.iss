@@ -30,7 +30,7 @@ Source: "bin\Release\net481\User.BDHEnhancedControls.dll"; DestDir: "{app}"; Fla
 Source: "bin\Release\net481\User.BDHEnhancedControls.pdb"; DestDir: "{app}"; Flags: ignoreversion
 Source: "bin\Release\net481\fr\User.BDHEnhancedControls.resources.dll"; DestDir: "{app}\fr"; Flags: ignoreversion
 Source: "Languages\User.BDHEnhancedControls.resx"; DestDir: "{app}\Languages"; Flags: ignoreversion
-Source: "Languages\User.BDHEnhancedControls.fr.resx"; DestDir: "{app}\Languages"; Flags: ignoreversion
+Source: "Languages\User.BDHEnhancedControls.fr.resx"; DestDir: "{app}\Languages"; DestName: "User.BDHEnhancedControls.fr-FR.resx"; Flags: ignoreversion
 
 [Run]
 Filename: "{app}\SimHubWPF.exe"; Flags: nowait runasoriginaluser
