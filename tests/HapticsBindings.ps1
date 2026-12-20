@@ -44,7 +44,7 @@ $plugin.PluginManager = $manager
 $setting = $pluginType.GetField('_dynamicSettings', $flags).GetValue($plugin).Values['Haptics']
 $header = $parent.Children[0].Child.Children[0]
 $valueBox = $header.Children | Where-Object {
-    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
 } | Select-Object -First 1
 $popup = $header.Children | Where-Object { $_ -is [System.Windows.Controls.Primitives.Popup] } | Select-Object -First 1
 $selector = $popup.Child.Child

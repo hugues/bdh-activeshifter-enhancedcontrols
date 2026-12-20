@@ -43,7 +43,7 @@ $header = $parent.Children[0].Child.Children[0]
 $popup = $header.Children | Where-Object { $_ -is [System.Windows.Controls.Primitives.Popup] }
 $current = $popup.Child.Child
 $valueBox = $header.Children | Where-Object {
-    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
 }
 $actions = $parent.Children[0].Child.Children[1].Children[0].Children[0].Child.Children[2]
 $fallback = $actions.Children | Where-Object { $numericType.IsInstanceOfType($_) }

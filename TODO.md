@@ -10,13 +10,13 @@ changements requis pour la 0.8.2
 ### blocs de paramètres
 [ ] cliquer sur la zone d’affichage de la valeur permet d’ouvrir un éditeur numérique ou une liste enabled/disabled - en mode dynamique, ça change la valeur fallback. en mode manuel, ça change la valeur du paramètre. la boite d’edition ne doit pas disparaitre tant qu’on n’a pas cliqué ailleurs
 [x] cette valeur doit être en surbrillance avec la couleur de mise en évidence seulement si elle est retournée par une des formules dynamiques
-[ ] l’ordre des éléments dans cette zone de titre doit être le suivant : bouton de repli, titre, espace vide, slide bar pour les valeurs numériques, boite de valeur retour courante, bouton toggle dynamic on/off, poignée de réordonnancement
-[ ] la présentation de la slide bar et du bouton toggle doit être la même que pour les blocs conditionnels (même taille / forme / apparence / position / espacements)
+[x] l’ordre des éléments dans cette zone de titre doit être le suivant : bouton de repli, titre, espace vide, slide bar pour les valeurs numériques, boite de valeur retour courante, bouton toggle dynamic on/off, poignée de réordonnancement
+[x] la présentation de la slide bar et du bouton toggle doit être la même que pour les blocs conditionnels (même taille / forme / apparence / position / espacements)
 [x] le bouton de switch dynamique/manuel doit être grisé quand aucune condition dynamique n’est présente
 
 ### blocs conditionnels / valeur retour
 [x] problème d’affichage : la couleur de fond des boutons rename/clone/delete doit correspondre à celle du bloc courant
-[ ] les boutons d’action (rename/clone/etc..) doivent être affichés avec une petite marge sur la gauche par rapport au texte
+[x] les boutons d’action (rename/clone/etc..) doivent être affichés avec une petite marge sur la gauche par rapport au texte
 [x] l’ordre des éléments dans cette zone de titre doit être le suivant : bouton de repli, titre, boutons d’action (renommer / cloner / copier / supprimer) le cas échéant, espace vide, slide bar pour les valeurs numériques, boite de valeur retour courante, poignée de réordonnancement
 [x] les zones de saisie de valeur / fonctions doivent afficher les deux switches 123/fx sur leur droite, avec une mise en évidence de celui qui est actif
 [ ] les zones d’affichage de la valeur courante doivent afficher l’état valeur/fx quand le bloc est replié, et cet état doit figurer en trame de fond à l’intérieur de cette zone, sur la droite, sans modifier sa taille. cette affichage est purement informatif. sa couleur doit rester discrète pour ne pas gêner la lecture de la valeur. cela ne s’applique qu’aux blocs de valeur retour.

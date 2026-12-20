@@ -20,7 +20,6 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using System.Windows.Data;
 using Newtonsoft.Json;
@@ -974,84 +973,6 @@ namespace User.BDHEnhancedControls
                 true, settings => settings.IsEnabled, true, refreshValues, hapticsBindings);
         }
 
-        private FrameworkElement CreateToggleSwitch(
-            Func<bool> readState,
-            Action onToggle,
-            out Action<bool> refreshState)
-        {
-            bool isChecked = readState();
-            var container = new Border
-            {
-                Width = 54,
-                Height = 28,
-                Background = new SolidColorBrush(isChecked ? Color.FromArgb(255, 76, 175, 80) : Color.FromArgb(255, 189, 189, 189)),
-                Cursor = Cursors.Hand,
-                CornerRadius = new CornerRadius(14)
-            };
-
-            var canvas = new Canvas { ClipToBounds = true };
-            container.Child = canvas;
-
-            var toggle = new System.Windows.Shapes.Ellipse
-            {
-                Width = 24,
-                Height = 24,
-                Fill = new SolidColorBrush(Colors.White)
-            };
-            
-            Canvas.SetLeft(toggle, isChecked ? 28 : 2);
-            Canvas.SetTop(toggle, 2);
-            canvas.Children.Add(toggle);
-
-            bool currentState = isChecked;
-
-            refreshState = state =>
-            {
-                if (currentState == state)
-                {
-                    return;
-                }
-
-                currentState = state;
-                double previousPosition = Canvas.GetLeft(toggle);
-                var background = (SolidColorBrush)container.Background;
-                Color previousColor = background.Color;
-                toggle.BeginAnimation(Canvas.LeftProperty, null);
-                background.BeginAnimation(SolidColorBrush.ColorProperty, null);
-                Canvas.SetLeft(toggle, currentState ? 28 : 2);
-                var newBg = currentState ? Color.FromArgb(255, 76, 175, 80) : Color.FromArgb(255, 189, 189, 189);
-                background.Color = newBg;
-
-                var marginAnimation = new DoubleAnimation
-                {
-                    From = previousPosition,
-                    To = currentState ? 28 : 2,
-                    Duration = TimeSpan.FromMilliseconds(300),
-                    FillBehavior = FillBehavior.Stop,
-                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
-                };
-                var bgAnimation = new ColorAnimation
-                {
-                    From = previousColor,
-                    To = newBg,
-                    Duration = TimeSpan.FromMilliseconds(300),
-                    FillBehavior = FillBehavior.Stop,
-                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
-                };
-                toggle.BeginAnimation(Canvas.LeftProperty, marginAnimation);
-                background.BeginAnimation(SolidColorBrush.ColorProperty, bgAnimation);
-            };
-
-            Action<bool> updateVisual = refreshState;
-            container.MouseLeftButtonDown += (sender, args) =>
-            {
-                onToggle();
-                updateVisual(readState());
-            };
-
-            return container;
-        }
-
         private void AddDynamicEditor(
             Panel parent,
             string name,
@@ -1071,9 +992,9 @@ namespace User.BDHEnhancedControls
             var header = new Grid();
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(66) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(86) });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
             var expand = new SHExpander
             {
@@ -1167,29 +1088,29 @@ namespace User.BDHEnhancedControls
             };
             details.Children.Add(bindingSection);
 
-            var autoUpdatePanel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
-            var toggleSwitch = CreateToggleSwitch(
-                readState: () =>
+            var toggleSwitch = new SHToggleCheckbox
+            {
+                IsChecked = setting.AutoUpdateEnabled,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            bool updatingDynamicToggle = false;
+            RoutedEventHandler changeDynamicMode = (sender, args) =>
+            {
+                if (!updatingDynamicToggle)
                 {
-                    lock (_hapticsLock)
-                    {
-                        return setting.AutoUpdateEnabled;
-                    }
-                },
-                onToggle: () =>
-                {
-                    lock (_hapticsLock)
-                    {
-                        SetAutoUpdate(PluginManager, name, !setting.AutoUpdateEnabled);
-                    }
-                },
-                refreshState: out Action<bool> refreshToggle);
+                    lock (_hapticsLock) { SetAutoUpdate(PluginManager, name, toggleSwitch.IsChecked == true); }
+                }
+            };
+            toggleSwitch.Checked += changeDynamicMode;
+            toggleSwitch.Unchecked += changeDynamicMode;
             Action refreshDynamicToggle = () =>
             {
                 bool available = HasConditions(setting);
                 toggleSwitch.IsEnabled = available;
                 toggleSwitch.Opacity = available ? 1 : 0.5;
-                refreshToggle(setting.AutoUpdateEnabled);
+                updatingDynamicToggle = true;
+                try { toggleSwitch.IsChecked = setting.AutoUpdateEnabled; }
+                finally { updatingDynamicToggle = false; }
             };
             refreshDynamicToggle();
             refreshValues.Add(settings => refreshDynamicToggle());
@@ -1197,11 +1118,8 @@ namespace User.BDHEnhancedControls
             toggleSwitch.ToolTip = SLoc.GetValue("BDHEnhancedControls_AutoUpdate", "Auto-Update");
             System.Windows.Automation.AutomationProperties.SetName(toggleSwitch,
                 title + " - " + SLoc.GetValue("BDHEnhancedControls_AutoUpdate", "Auto-Update"));
-            autoUpdatePanel.Children.Add(toggleSwitch);
-            autoUpdatePanel.Margin = new Thickness(12, 0, 0, 0);
-            autoUpdatePanel.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(autoUpdatePanel, 2);
-            header.Children.Add(autoUpdatePanel);
+            Grid.SetColumn(toggleSwitch, 4);
+            header.Children.Add(toggleSwitch);
             
             var conditionActions = new Grid { Margin = new Thickness(0, 4, 0, 0) };
             conditionActions.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -1312,7 +1230,7 @@ namespace User.BDHEnhancedControls
             };
             System.Windows.Automation.AutomationProperties.SetName(currentValueBox,
                 title + " - " + SLoc.GetValue("BDHEnhancedControls_CurrentValue", "Current value"));
-            Grid.SetColumn(currentValueBox, 4);
+            Grid.SetColumn(currentValueBox, 3);
             header.Children.Add(currentValueBox);
             var valuePopup = new Popup { PlacementTarget = currentValueBox, Placement = PlacementMode.Bottom, StaysOpen = false };
             var popupBorder = new Border
@@ -1382,12 +1300,12 @@ namespace User.BDHEnhancedControls
                     IsSnapToTickEnabled = true,
                     IsEnabled = !setting.AutoUpdateEnabled,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, 0, 12, 0),
+                    Margin = new Thickness(0, 0, 8, 0),
                     ToolTip = SLoc.GetValue("BDHEnhancedControls_CurrentValue", "Current value")
                 };
                 System.Windows.Automation.AutomationProperties.SetName(slider,
                     title + " - " + SLoc.GetValue("BDHEnhancedControls_CurrentValue", "Current value"));
-                Grid.SetColumn(slider, 3);
+                Grid.SetColumn(slider, 2);
                 header.Children.Add(slider);
 
                 var currentInput = new NumericUpDown
@@ -1999,7 +1917,7 @@ namespace User.BDHEnhancedControls
             actions.RenderTransform = actionsOffset;
             Action updateActionPosition = () =>
             {
-                double position = Math.Max(0, Math.Min(titleText.ActualWidth + titleText.Margin.Left,
+                double position = Math.Max(0, Math.Min(titleText.ActualWidth + titleText.Margin.Left + 4,
                     titleSpace.ActualWidth - actions.ActualWidth));
                 actionsOffset.X = position;
                 if (actions.Visibility == Visibility.Visible && titleText.Visibility == Visibility.Visible)

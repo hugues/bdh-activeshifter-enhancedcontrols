@@ -68,23 +68,17 @@ if ($details.ColumnDefinitions[0].Width.Value -ne 1 -or
     throw 'The settings and bindings columns must use the compact 1:3 layout.'
 }
 if ($parameterHeader.ColumnDefinitions[0].Width.Value -ne 28 -or
-    $parameterHeader.ColumnDefinitions[2].Width.Value -ne 66) {
-    throw 'The right-aligned Auto-Update toggle must have its full width available.'
+    -not $parameterHeader.ColumnDefinitions[4].Width.IsAuto) {
+    throw 'The Auto-Update toggle must have its full width available.'
 }
 if ($parameterHeader.ColumnDefinitions[1].Width.Value -ne 3 -or
-    $parameterHeader.ColumnDefinitions[3].Width.Value -ne 1) {
+    $parameterHeader.ColumnDefinitions[2].Width.Value -ne 1) {
     throw 'The slider must use one quarter of the flexible parameter header width.'
 }
-$autoUpdatePanel = $parameterHeader.Children | Where-Object {
-    $_ -is [System.Windows.Controls.StackPanel] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 2
+$dynamicToggle = $parameterHeader.Children | Where-Object {
+    $_.GetType().Name -eq 'SHToggleCheckbox' -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
 }
-if ($null -eq $autoUpdatePanel -or $autoUpdatePanel.Children.Count -ne 1 -or
-    $autoUpdatePanel.Children[0].Width + $autoUpdatePanel.Margin.Left + $autoUpdatePanel.Margin.Right -gt
-        $parameterHeader.ColumnDefinitions[2].Width.Value) {
-    throw 'The parameter switch must fit entirely inside its dedicated column.'
-}
-$dynamicToggle = $autoUpdatePanel.Children[0]
-if ($dynamicToggle.IsEnabled -or $dynamicToggle.Opacity -ne 0.5) {
+if ($null -eq $dynamicToggle -or $dynamicToggle.IsEnabled -or $dynamicToggle.Opacity -ne 0.5) {
     throw 'Dynamic mode must be disabled and dimmed when no return block exists.'
 }
 $section = $conditionBorder.Child
@@ -303,8 +297,8 @@ try {
     $groupTitle.RaiseEvent($mouseEnter)
     $shortTextPosition = $titleText.TranslatePoint((New-Object System.Windows.Point(0, 0)), $groupTitle)
     $shortActionsPosition = $groupActions.TranslatePoint((New-Object System.Windows.Point(0, 0)), $groupTitle)
-    if ([Math]::Abs($shortActionsPosition.X - ($shortTextPosition.X + $titleText.ActualWidth)) -gt 2) {
-        throw 'The title actions must be immediately after a short title.'
+    if ([Math]::Abs($shortActionsPosition.X - ($shortTextPosition.X + $titleText.ActualWidth + 4)) -gt 2) {
+        throw 'The title actions must have a small gap after a short title.'
     }
     $gapPoint = $titleSpace.TranslatePoint(
         (New-Object System.Windows.Point(($titleSpace.ActualWidth - 10), ($titleSpace.ActualHeight / 2))), $groupTitle)
@@ -523,27 +517,37 @@ $layoutParameters.Width = 800
 $layoutParameters.Height = 600
 $layoutSource = New-Object System.Windows.Interop.HwndSource($layoutParameters)
 $layoutSource.RootVisual = $parent
+$parameterSwitch = $dynamicToggle
+$parameterSwitch.Width = 60
+$parameterSwitch.Height = 24
 $parameterHeader.Measure((New-Object System.Windows.Size(700, [double]::PositiveInfinity)))
 $parameterHeader.Arrange((New-Object System.Windows.Rect(0, 0, 700, $parameterHeader.DesiredSize.Height)))
-$parameterSwitch = $autoUpdatePanel.Children[0]
 $parameterExpander = $parameterHeader.Children | Where-Object { $_.GetType().Name -eq 'SHExpander' }
 $parameterSlider = $parameterHeader.Children | Where-Object { $_ -is [System.Windows.Controls.Slider] }
 $parameterValue = $parameterHeader.Children | Where-Object {
-    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 4
+    $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
 }
 $parameterHandle = $parameterHeader.Children | Where-Object {
     $_ -is [System.Windows.Controls.TextBlock] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 5
 }
 if ([System.Windows.Controls.Grid]::GetColumn($parameterExpander) -ne 0 -or
-    [System.Windows.Controls.Grid]::GetColumn($parameterSlider) -ne 3 -or
+    [System.Windows.Controls.Grid]::GetColumn($parameterSlider) -ne 2 -or
     $null -eq $parameterValue -or $null -eq $parameterHandle) {
     throw 'The parameter title must place the expander, slider, value and drag handle in order.'
 }
 $switchPosition = $parameterSwitch.TranslatePoint((New-Object System.Windows.Point(0, 0)), $parameterHeader)
 $expanderPosition = $parameterExpander.TranslatePoint((New-Object System.Windows.Point(0, 0)), $parameterHeader)
-if ($parameterSwitch.ActualWidth -lt 54 -or $parameterSwitch.ActualHeight -lt 28 -or
+$sliderPosition = $parameterSlider.TranslatePoint((New-Object System.Windows.Point(0, 0)), $parameterHeader)
+$parameterValuePosition = $parameterValue.TranslatePoint((New-Object System.Windows.Point(0, 0)), $parameterHeader)
+$parameterHandlePosition = $parameterHandle.TranslatePoint((New-Object System.Windows.Point(0, 0)), $parameterHeader)
+if ($parameterSwitch.ActualWidth -lt 60 -or $parameterSwitch.ActualHeight -lt 24 -or
     $switchPosition.X + $parameterSwitch.ActualWidth -gt $parameterHeader.ActualWidth -or
-    $expanderPosition.X + $parameterExpander.ActualWidth -gt $switchPosition.X) {
+    $expanderPosition.X + $parameterExpander.ActualWidth -gt $sliderPosition.X -or
+    $sliderPosition.X + $parameterSlider.ActualWidth -gt $parameterValuePosition.X -or
+    $parameterValuePosition.X + $parameterValue.ActualWidth -gt $switchPosition.X -or
+    $switchPosition.X + $parameterSwitch.ActualWidth -gt $parameterHandlePosition.X -or
+    $parameterSlider.Margin.Right -ne $groupSlider.Margin.Right -or
+    $parameterSwitch.GetType() -ne $blockToggle.GetType()) {
     throw 'The parameter switch must be fully visible and not overlap the expander.'
 }
 $groupTitle.Measure((New-Object System.Windows.Size(500, [double]::PositiveInfinity)))
@@ -577,6 +581,10 @@ $refresh[0].Invoke($null)
 if (-not $dynamicToggle.IsEnabled -or $dynamicToggle.Opacity -ne 1) {
     throw 'Adding an enabled return value must make dynamic mode available.'
 }
+$dynamicToggle.IsChecked = $false
+if ($setting.AutoUpdateEnabled) { throw 'The dynamic switch must disable dynamic mode.' }
+$dynamicToggle.IsChecked = $true
+if (-not $setting.AutoUpdateEnabled) { throw 'The dynamic switch must enable dynamic mode when a return exists.' }
 if ($group.Children.Count -ne 1 -or $group.Children[0].Kind -ne [Enum]::Parse($blockKind, 'ReturnValue')) {
     throw 'Adding a return value to the selected group did not create a leaf.'
 }
