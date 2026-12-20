@@ -45,7 +45,7 @@ $current = $popup.Child.Child
 $valueBox = $header.Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
 }
-$actions = $parent.Children[0].Child.Children[1].Children[0].Children[0].Child.Children[2]
+$actions = $parent.Children[0].Child.Children[2].Children[0].Children[0].Child.Children[2]
 $fallback = $actions.Children | Where-Object { $numericType.IsInstanceOfType($_) }
 if (-not $numericType.IsInstanceOfType($current) -or $null -eq $fallback) { throw 'Both numeric fields must use the SimHub numeric input.' }
 $slider = $header.Children | Where-Object { $_ -is [System.Windows.Controls.Slider] }

@@ -24,7 +24,8 @@ $parent = New-Object System.Windows.Controls.StackPanel
 $refresh = [Activator]::CreateInstance($refreshType)
 $pluginType.GetMethod('AddHapticsSection', $flags).Invoke(
     $plugin, [object[]]@($parent.PSObject.BaseObject, $refresh)) | Out-Null
-$details = $parent.Children[0].Child.Children[1]
+$layout = $parent.Children[0].Child
+$details = $layout.Children[2]
 $names = @($details.Children[1].Child.Children | ForEach-Object { $_.ActionName })
 if ($names -notcontains 'BDHEnhancedControlsPlugin.Toggle Dynamic Haptics' -or
     $names -notcontains 'BDHEnhancedControlsPlugin.Toggle Haptics') {
@@ -42,7 +43,7 @@ $instance = [Activator]::CreateInstance($instanceType, [object[]]@($officialPlug
 $managerType.GetField('plugins', $flags).GetValue($manager).Add($instance)
 $plugin.PluginManager = $manager
 $setting = $pluginType.GetField('_dynamicSettings', $flags).GetValue($plugin).Values['Haptics']
-$header = $parent.Children[0].Child.Children[0]
+$header = $layout.Children[0]
 $valueBox = $header.Children | Where-Object {
     $_ -is [System.Windows.Controls.Border] -and [System.Windows.Controls.Grid]::GetColumn($_) -eq 3
 } | Select-Object -First 1
