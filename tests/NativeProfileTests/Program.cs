@@ -366,8 +366,18 @@ internal static class Program
         outerGroup.ConditionFormula = new ExpressionValue("false", Interpreter.NCalc);
         Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue }) == 123 &&
             effectiveValue.GetValue(outerGroup) == null && effectiveValue.GetValue(innerGroup) == null &&
-            (int)effectiveValue.GetValue(innerGroup.Children[0]) == 321,
-            "A return in an inactive group must be previewed without changing the fallback.");
+            effectiveValue.GetValue(innerGroup.Children[0]) == null,
+            "A return in an inactive group must not be evaluated or highlighted.");
+        var invalidInactiveLeaf = innerGroup.Children[0];
+        invalidInactiveLeaf.ReturnMode = ReturnValueMode.Formula;
+        invalidInactiveLeaf.ReturnFormula = new ExpressionValue("1 + )", Interpreter.NCalc);
+        var inactiveValueError = typeof(ConditionBlock).GetField("ValueError", flags);
+        Require((int)evaluateNumeric.Invoke(plugin, new object[] { "Spring Strength", nestedValue }) == 123 &&
+            !(bool)inactiveValueError.GetValue(invalidInactiveLeaf) &&
+            effectiveValue.GetValue(invalidInactiveLeaf) == null,
+            "An invalid formula under a false condition must not generate an error or value.");
+        invalidInactiveLeaf.ReturnMode = ReturnValueMode.Fixed;
+        invalidInactiveLeaf.FixedValue = 321;
 
         var winningLeaf = new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 400 };
         var laterLeaf = new ConditionBlock { Kind = ConditionBlockKind.ReturnValue, FixedValue = 700 };

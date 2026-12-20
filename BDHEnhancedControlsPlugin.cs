@@ -3348,7 +3348,7 @@ namespace User.BDHEnhancedControls
             setting.ActiveBlock = null;
             setting.MigrateLegacyConditions();
             bool returned = TryEvaluateBlocks(name, setting, setting.Blocks, false, out object result);
-            EvaluateRemainingReturns(name, setting.Blocks, false);
+            EvaluateRemainingReturns(name, setting.Blocks, false, true);
             if (returned &&
                 TryNumericValue(result, out double number))
             {
@@ -3371,7 +3371,7 @@ namespace User.BDHEnhancedControls
             setting.ActiveBlock = null;
             setting.MigrateLegacyConditions();
             bool returned = TryEvaluateBlocks(name, setting, setting.Blocks, true, out object result);
-            EvaluateRemainingReturns(name, setting.Blocks, true);
+            EvaluateRemainingReturns(name, setting.Blocks, true, true);
             if (returned)
             {
                 if (result is bool boolean)
@@ -3593,17 +3593,33 @@ namespace User.BDHEnhancedControls
         private void RefreshReturnValuePreviews(string name, ConditionalValue setting, bool expectsBoolean)
         {
             ClearConditionBlockEffectiveValues(setting.Blocks);
-            EvaluateRemainingReturns(name, setting.Blocks, expectsBoolean);
+            EvaluateRemainingReturns(name, setting.Blocks, expectsBoolean, true);
         }
 
-        private void EvaluateRemainingReturns(string name, IEnumerable<ConditionBlock> blocks, bool expectsBoolean)
+        private void EvaluateRemainingReturns(string name, IEnumerable<ConditionBlock> blocks, bool expectsBoolean, bool parentsActive)
         {
             foreach (ConditionBlock block in blocks ?? Enumerable.Empty<ConditionBlock>())
             {
-                if (block == null || !block.Enabled) continue;
+                if (block == null || !block.Enabled || !parentsActive) continue;
                 if (block.Kind == ConditionBlockKind.Conditional)
                 {
-                    EvaluateRemainingReturns(name, block.Children, expectsBoolean);
+                    bool matches = block.ConditionFormula == null || block.ConditionFormula.ExpressionIsNullOrWhiteSpace;
+                    if (!matches)
+                    {
+                        object predicate = EvaluateFormulaWithDiagnostics(name, block.ConditionFormula, out string diagnostic);
+                        if (!string.IsNullOrWhiteSpace(diagnostic))
+                        {
+                            SetBlockFormulaError(name, block, block.ConditionFormula, diagnostic,
+                                SLoc.GetValue("BDHEnhancedControls_ConditionFormulaExpected", "Condition formula must return true, false, 1 or 0."));
+                            continue;
+                        }
+                        if (predicate is bool predicateBoolean)
+                            matches = predicateBoolean;
+                        else
+                            matches = TryNumericValue(predicate, out double predicateNumber) && predicateNumber == 1;
+                    }
+                    if (matches)
+                        EvaluateRemainingReturns(name, block.Children, expectsBoolean, true);
                 }
                 else if (block.Kind == ConditionBlockKind.ReturnValue && !block.ReturnValueEvaluated)
                 {

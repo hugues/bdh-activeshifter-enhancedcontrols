@@ -27,7 +27,7 @@ changements requis pour la 0.8.2
 [x] la boite d’edition ne doit pas disparaitre tant qu’on n’a pas cliqué en dehors de la boite ou de tout élément qu’elle contient - comme une liste déroulante. un appui sur échap permet également de fermer cette boite d’édition
 [x] les blocs conditionnels doivent afficher la même icone de repli que celle utilisée sur le bloc paramêtre
 [x] les boutons renommer / cloner / supprimer doivent s’afficher juste à droite du texte
-[ ] les zones de valeur retour doivent êtres évaluées seulement si les conditions parentes sont actives ou vraies.
+[x] les zones de valeur retour doivent êtres évaluées seulement si les conditions parentes sont actives ou vraies.
 [x] les valeurs erronées doivent être mentionnées par "Erreur" en rouge et celles qui sont vides doivent être mentionnées par "N/A" en gris
 [x] quand une formule est en erreur, le survol de la zone de valeur permet d’afficher l’erreur complète dans une infobulle
 
