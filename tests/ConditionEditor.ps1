@@ -188,6 +188,9 @@ if ($group.ConditionFormula.Expression -ne '[Gear] > 0') {
     throw 'Editing a group predicate did not update its model.'
 }
 $groupActions = $groupTitle.Children | Where-Object { $_ -is [System.Windows.Controls.StackPanel] }
+if (-not [object]::ReferenceEquals($groupActions.Background, $groupCard.Background)) {
+    throw 'The action background must match the block background.'
+}
 $mouseEnter = New-Object System.Windows.Input.MouseEventArgs([System.Windows.Input.Mouse]::PrimaryDevice, 0)
 $mouseEnter.RoutedEvent = [System.Windows.UIElement]::MouseEnterEvent
 $groupTitle.RaiseEvent($mouseEnter)
@@ -436,6 +439,9 @@ $expectedAccent = $resolvedAccent.ToString()
 $expectedAccentOpacity = $resolvedAccent.Opacity
 $defaultGroupBackground = $groupCard.Background
 $selectBlock.Invoke($plugin, [object[]]@($setting, $setting.Blocks, $list.PSObject.BaseObject, $group, $groupCard.PSObject.BaseObject))
+if (-not [object]::ReferenceEquals($groupActions.Background, $groupCard.Background)) {
+    throw 'The action background must follow the selected block background.'
+}
 if ($groupCard.Background.ToString() -ne $expectedAccent -or $groupCard.Background.Opacity -ne 0.5 -or
     $groupCard.BorderBrush.Opacity -ne $expectedAccentOpacity -or $resolvedAccent.Opacity -ne $expectedAccentOpacity) {
     throw 'The selected block must use the SimHub accent background at 50% opacity without changing the shared accent.'

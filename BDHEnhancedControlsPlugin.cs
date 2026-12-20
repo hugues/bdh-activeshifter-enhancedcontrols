@@ -1955,9 +1955,9 @@ namespace User.BDHEnhancedControls
                 Orientation = Orientation.Horizontal,
                 Visibility = Visibility.Collapsed,
                 VerticalAlignment = VerticalAlignment.Center,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                Background = new SolidColorBrush(Color.FromRgb(46, 46, 46))
+                HorizontalAlignment = HorizontalAlignment.Right
             };
+            actions.SetBinding(Panel.BackgroundProperty, new Binding("Background") { Source = card });
             var rename = new SHButtonChromeless
             {
                 Content = new SHMaterialIconContentControl { Kind = PackIconMaterialKind.PencilOutline, IconSize = 14 },
