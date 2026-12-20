@@ -78,7 +78,6 @@ $source.RootVisual = $parent
 $click = New-Object System.Windows.Input.MouseButtonEventArgs(
     [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
 $click.RoutedEvent = [System.Windows.UIElement]::MouseLeftButtonDownEvent
-$popup.StaysOpen = $true
 $valueBox.RaiseEvent($click)
 if (-not $click.Handled -or $current.Value -ne 200 -or -not [object]::ReferenceEquals($popup.PlacementTarget, $valueBox)) {
     throw 'Clicking the dynamic value editor must select the fallback and target the value box.'
@@ -86,6 +85,35 @@ if (-not $click.Handled -or $current.Value -ne 200 -or -not [object]::ReferenceE
 $popup.IsOpen = $false
 $source.RootVisual = $null
 $source.Dispose()
+$window = New-Object System.Windows.Window
+$window.ShowInTaskbar = $false
+$window.ShowActivated = $false
+$window.WindowStartupLocation = [System.Windows.WindowStartupLocation]::Manual
+$window.Left = -32000
+$window.Top = -32000
+$window.Width = 800
+$window.Height = 600
+$window.Content = $parent
+try {
+    $window.Show()
+    $window.UpdateLayout()
+    $popup.IsOpen = $true
+    $inside = New-Object System.Windows.Input.MouseButtonEventArgs(
+        [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
+    $inside.RoutedEvent = [System.Windows.Input.Mouse]::PreviewMouseDownEvent
+    $inside.Source = $current
+    [System.Windows.Input.InputManager]::Current.ProcessInput($inside) | Out-Null
+    if (-not $popup.IsOpen) { throw 'Clicking inside a numeric editor must not close it.' }
+    $outside = New-Object System.Windows.Input.MouseButtonEventArgs(
+        [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
+    $outside.RoutedEvent = [System.Windows.Input.Mouse]::PreviewMouseDownEvent
+    $outside.Source = $header
+    [System.Windows.Input.InputManager]::Current.ProcessInput($outside) | Out-Null
+    if ($popup.IsOpen) { throw 'Clicking outside a numeric editor must close it.' }
+}
+finally {
+    $window.Close()
+}
 $fallback.Value = 245
 if ($setting.DefaultValue -ne 245) { throw 'Editing fallback did not update its setting.' }
 $fallback.Value = 1200

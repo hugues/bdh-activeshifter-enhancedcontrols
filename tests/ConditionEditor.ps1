@@ -1236,6 +1236,41 @@ $quickBool.SelectedIndex = 0
 if ($boolReturn.FixedBoolean -or $boolReturnFixed.SelectedIndex -ne 0) {
     throw 'The quick boolean selector must update the model and normal editor.'
 }
+$boolWindow = New-Object System.Windows.Window
+$boolWindow.ShowInTaskbar = $false
+$boolWindow.ShowActivated = $false
+$boolWindow.WindowStartupLocation = [System.Windows.WindowStartupLocation]::Manual
+$boolWindow.Left = -32000
+$boolWindow.Top = -32000
+$boolWindow.Width = 800
+$boolWindow.Height = 600
+$boolWindow.Content = $boolParent
+try {
+    $boolWindow.Show()
+    $boolWindow.UpdateLayout()
+    $boolPopup.IsOpen = $true
+    $quickBool.IsDropDownOpen = $true
+    $quickBool.UpdateLayout()
+    $boolItem = $quickBool.ItemContainerGenerator.ContainerFromIndex(1)
+    if ($null -eq $boolItem) { throw 'The quick boolean dropdown item was not created.' }
+    $insideClick = New-Object System.Windows.Input.MouseButtonEventArgs(
+        [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
+    $insideClick.RoutedEvent = [System.Windows.Input.Mouse]::PreviewMouseDownEvent
+    $insideClick.Source = $boolItem
+    [System.Windows.Input.InputManager]::Current.ProcessInput($insideClick) | Out-Null
+    if (-not $boolPopup.IsOpen) { throw 'The block editor must stay open while clicking its dropdown.' }
+    $quickBool.IsDropDownOpen = $false
+    $escape = New-Object System.Windows.Input.KeyEventArgs(
+        [System.Windows.Input.Keyboard]::PrimaryDevice, [System.Windows.PresentationSource]::FromVisual($boolWindow), 0,
+        [System.Windows.Input.Key]::Escape)
+    $escape.RoutedEvent = [System.Windows.Input.Keyboard]::PreviewKeyDownEvent
+    $escape.Source = $quickBool
+    [System.Windows.Input.InputManager]::Current.ProcessInput($escape) | Out-Null
+    if ($boolPopup.IsOpen -or -not $escape.Handled) { throw 'Escape must close a block value editor.' }
+}
+finally {
+    $boolWindow.Close()
+}
 
 $scrollContent = New-Object System.Windows.Controls.StackPanel
 $scrollContent.MinWidth = 600

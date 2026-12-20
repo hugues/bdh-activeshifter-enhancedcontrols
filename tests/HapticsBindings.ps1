@@ -90,4 +90,56 @@ $pluginType.GetMethod('UpdateDynamicSettings', $flags).Invoke($plugin, [object[]
 if ($device.IsEnabled -or (Refresh-Controls) -ne 'Disabled' -or $setting.DefaultBoolean) {
     throw 'Manual editing must change the current state without changing the fallback.'
 }
+
+$window = New-Object System.Windows.Window
+$window.ShowInTaskbar = $false
+$window.ShowActivated = $false
+$window.WindowStartupLocation = [System.Windows.WindowStartupLocation]::Manual
+$window.Left = -32000
+$window.Top = -32000
+$window.Width = 800
+$window.Height = 600
+$window.Content = $parent
+try {
+    $window.Show()
+    $window.UpdateLayout()
+    $popup.IsOpen = $true
+    $window.UpdateLayout()
+    if (-not $popup.IsOpen -or -not $popup.StaysOpen) {
+        throw 'The value editor must remain open until an outside click or Escape.'
+    }
+    $selector.IsDropDownOpen = $true
+    $selector.UpdateLayout()
+    $item = $selector.ItemContainerGenerator.ContainerFromIndex(0)
+    $inside = $pluginType.GetMethod('IsInsideValueEditor', [Reflection.BindingFlags]'Static,NonPublic')
+    if ($null -eq $item -or -not $inside.Invoke($null, [object[]]@($item, $popup.Child))) {
+        throw 'An item in the nested dropdown must count as part of the editor.'
+    }
+    $insideClick = New-Object System.Windows.Input.MouseButtonEventArgs(
+        [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
+    $insideClick.RoutedEvent = [System.Windows.Input.Mouse]::PreviewMouseDownEvent
+    $insideClick.Source = $item
+    [System.Windows.Input.InputManager]::Current.ProcessInput($insideClick) | Out-Null
+    if (-not $popup.IsOpen) { throw 'Clicking a nested dropdown item must not close the editor.' }
+    $selector.SelectedIndex = 1
+    $selector.IsDropDownOpen = $false
+    if (-not $popup.IsOpen) { throw 'Selecting a dropdown value must not close the editor.' }
+    $outside = New-Object System.Windows.Input.MouseButtonEventArgs(
+        [System.Windows.Input.Mouse]::PrimaryDevice, 0, [System.Windows.Input.MouseButton]::Left)
+    $outside.RoutedEvent = [System.Windows.Input.Mouse]::PreviewMouseDownEvent
+    $outside.Source = $header
+    [System.Windows.Input.InputManager]::Current.ProcessInput($outside) | Out-Null
+    if ($popup.IsOpen) { throw 'Clicking outside the editor must close it.' }
+    $popup.IsOpen = $true
+    $escape = New-Object System.Windows.Input.KeyEventArgs(
+        [System.Windows.Input.Keyboard]::PrimaryDevice, [System.Windows.PresentationSource]::FromVisual($window), 0,
+        [System.Windows.Input.Key]::Escape)
+    $escape.RoutedEvent = [System.Windows.Input.Keyboard]::PreviewKeyDownEvent
+    $escape.Source = $selector
+    [System.Windows.Input.InputManager]::Current.ProcessInput($escape) | Out-Null
+    if ($popup.IsOpen -or -not $escape.Handled) { throw 'Escape must close the value editor.' }
+}
+finally {
+    $window.Close()
+}
 Write-Output 'Haptics binding checks passed.'

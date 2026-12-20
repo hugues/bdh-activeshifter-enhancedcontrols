@@ -1232,7 +1232,7 @@ namespace User.BDHEnhancedControls
                 title + " - " + SLoc.GetValue("BDHEnhancedControls_CurrentValue", "Current value"));
             Grid.SetColumn(currentValueBox, 3);
             header.Children.Add(currentValueBox);
-            var valuePopup = new Popup { PlacementTarget = currentValueBox, Placement = PlacementMode.Bottom, StaysOpen = false };
+            var valuePopup = CreateValueEditorPopup(currentValueBox);
             var popupBorder = new Border
             {
                 Background = new SolidColorBrush(Color.FromRgb(46, 46, 46)),
@@ -2337,7 +2337,7 @@ namespace User.BDHEnhancedControls
                 root.Children.Add(leafRow);
             }
 
-            var valuePopup = new Popup { PlacementTarget = returnValueBox, Placement = PlacementMode.Bottom, StaysOpen = false };
+            var valuePopup = CreateValueEditorPopup(returnValueBox);
             var popupBorder = new Border
             {
                 Background = new SolidColorBrush(Color.FromRgb(46, 46, 46)),
@@ -2430,6 +2430,79 @@ namespace User.BDHEnhancedControls
             card.Child = root;
             parent.Children.Add(card);
             RefreshConditionBlockStates(parent, siblings);
+        }
+
+        private static Popup CreateValueEditorPopup(FrameworkElement target)
+        {
+            var popup = new Popup { PlacementTarget = target, Placement = PlacementMode.Bottom, StaysOpen = true };
+            Window owner = null;
+            PreProcessInputEventHandler handleInput = (sender, args) =>
+            {
+                if (!popup.IsOpen) return;
+                if (args.StagingItem.Input is KeyEventArgs key && key.RoutedEvent == Keyboard.PreviewKeyDownEvent && key.Key == Key.Escape)
+                {
+                    popup.IsOpen = false;
+                    key.Handled = true;
+                }
+                else if (args.StagingItem.Input is MouseButtonEventArgs mouse &&
+                    mouse.RoutedEvent == Mouse.PreviewMouseDownEvent)
+                {
+                    var source = mouse.OriginalSource as DependencyObject ?? Mouse.DirectlyOver as DependencyObject;
+                    if (!IsInsideValueEditor(source, popup.Child))
+                    {
+                        popup.IsOpen = false;
+                        if (IsInsideValueEditor(source, target)) mouse.Handled = true;
+                    }
+                }
+            };
+            EventHandler handleDeactivated = (sender, args) =>
+            {
+                if (popup.IsOpen && popup.Child != null && !popup.Child.IsMouseOver &&
+                    (Mouse.LeftButton == MouseButtonState.Pressed || Mouse.RightButton == MouseButtonState.Pressed))
+                    popup.IsOpen = false;
+            };
+            popup.Opened += (sender, args) =>
+            {
+                InputManager.Current.PreProcessInput += handleInput;
+                owner = Window.GetWindow(target);
+                if (owner != null) owner.Deactivated += handleDeactivated;
+            };
+            popup.Closed += (sender, args) =>
+            {
+                InputManager.Current.PreProcessInput -= handleInput;
+                if (owner != null) owner.Deactivated -= handleDeactivated;
+                owner = null;
+            };
+            target.Unloaded += (sender, args) => popup.IsOpen = false;
+            return popup;
+        }
+
+        private static bool IsInsideValueEditor(DependencyObject source, DependencyObject editor)
+        {
+            if (source == null || editor == null) return false;
+            var pending = new Stack<DependencyObject>();
+            var visited = new HashSet<DependencyObject>();
+            pending.Push(source);
+            while (pending.Count > 0)
+            {
+                DependencyObject current = pending.Pop();
+                if (current == null || !visited.Add(current)) continue;
+                if (ReferenceEquals(current, editor)) return true;
+                if (current is Visual || current is System.Windows.Media.Media3D.Visual3D)
+                {
+                    DependencyObject parent = VisualTreeHelper.GetParent(current);
+                    if (parent != null) pending.Push(parent);
+                }
+                DependencyObject logicalParent = LogicalTreeHelper.GetParent(current);
+                if (logicalParent != null) pending.Push(logicalParent);
+                if (current is FrameworkElement element && element.TemplatedParent != null)
+                    pending.Push(element.TemplatedParent);
+                ItemsControl itemsOwner = ItemsControl.ItemsControlFromItemContainer(current);
+                if (itemsOwner != null) pending.Push(itemsOwner);
+                if (current is Popup nestedPopup && nestedPopup.PlacementTarget != null)
+                    pending.Push(nestedPopup.PlacementTarget);
+            }
+            return false;
         }
 
         private static Border CreateExpandedSeparator()
