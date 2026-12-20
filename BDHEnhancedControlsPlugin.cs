@@ -1133,6 +1133,14 @@ namespace User.BDHEnhancedControls
             header.Children.Add(heading);
             Grid.SetColumn(blockHandle, 5);
             header.Children.Add(blockHandle);
+            var parameterSeparator = CreateExpandedSeparator();
+            parameterSeparator.SetBinding(UIElement.VisibilityProperty, new Binding("IsExpanded")
+            {
+                Source = expand,
+                Converter = new BooleanToVisibilityConverter()
+            });
+            Grid.SetColumnSpan(parameterSeparator, 6);
+            header.Children.Add(parameterSeparator);
             layout.Children.Add(header);
 
             var details = new Grid { Margin = new Thickness(0, 12, 0, 0) };
@@ -2154,6 +2162,10 @@ namespace User.BDHEnhancedControls
             Grid formulaArea = null;
             Grid leafRow = null;
             StackPanel compactModes = null;
+            var blockSeparator = CreateExpandedSeparator();
+            blockSeparator.Visibility = block.IsExpanded ? Visibility.Visible : Visibility.Collapsed;
+            Grid.SetColumnSpan(blockSeparator, 7);
+            title.Children.Add(blockSeparator);
             {
                 var expandButton = new SHExpander
                 {
@@ -2173,6 +2185,7 @@ namespace User.BDHEnhancedControls
                 _conditionExpansionUpdates[block] = expanded =>
                 {
                     expandButton.IsExpanded = expanded;
+                    blockSeparator.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
                     if (block.Kind == ConditionBlockKind.Conditional && formulaArea != null)
                     {
                         formulaArea.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
@@ -2499,6 +2512,17 @@ namespace User.BDHEnhancedControls
             card.Child = root;
             parent.Children.Add(card);
             RefreshConditionBlockStates(parent, siblings);
+        }
+
+        private static Border CreateExpandedSeparator()
+        {
+            return new Border
+            {
+                Height = 1,
+                Background = new SolidColorBrush(Color.FromRgb(24, 24, 24)),
+                VerticalAlignment = VerticalAlignment.Bottom,
+                IsHitTestVisible = false
+            };
         }
 
         private static string FormatConditionReturnValue(object value)

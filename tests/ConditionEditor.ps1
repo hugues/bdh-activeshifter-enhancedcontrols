@@ -50,6 +50,12 @@ $attachDismissal = $pluginType.GetMethod('AttachConditionSelectionDismissal', $f
 $attachDismissal.Invoke($plugin, [object[]]@($parent.PSObject.BaseObject))
 $details = $parent.Children[0].Child.Children[1]
 $parameterHeader = $parent.Children[0].Child.Children[0]
+$parameterSeparator = $parameterHeader.Children | Where-Object {
+    $_ -is [System.Windows.Controls.Border] -and $_.Height -eq 1
+}
+if ($null -eq $parameterSeparator -or $parameterSeparator.Visibility -ne [System.Windows.Visibility]::Collapsed) {
+    throw 'The parameter separator must be hidden when the block is collapsed.'
+}
 $conditionBorder = $details.Children[0].Children[0]
 $bindingBorder = $details.Children[1]
 if ($null -ne $conditionBorder.Background -or
@@ -163,9 +169,18 @@ if ($setting.Blocks.Count -ne 1 -or $list.Children.Count -ne 1 -or
     throw 'Add conditional block did not create a conditional root node.'
 }
 $group = $setting.Blocks[0]
+if ($parameterSeparator.Visibility -ne [System.Windows.Visibility]::Visible) {
+    throw 'Adding a block must show the expanded parameter separator.'
+}
 $groupCard = $list.Children[0]
 $groupRoot = $groupCard.Child
 $groupTitle = $groupRoot.Children[0]
+$groupSeparator = $groupTitle.Children | Where-Object {
+    $_ -is [System.Windows.Controls.Border] -and $_.Height -eq 1
+}
+if ($null -eq $groupSeparator -or $groupSeparator.Visibility -ne [System.Windows.Visibility]::Visible) {
+    throw 'An expanded block must show its separator.'
+}
 $groupFormulaRow = $groupRoot.Children[1]
 $groupZone = $groupRoot.Children[2]
 $groupChildren = $groupZone.Child
@@ -249,13 +264,13 @@ try {
     Click-Button $expandButton
     if ($group.IsExpanded -or $groupZone.Visibility -ne [System.Windows.Visibility]::Collapsed -or
         $groupFormulaRow.Visibility -ne [System.Windows.Visibility]::Collapsed -or
-        $expandButton.IsExpanded) {
+        $expandButton.IsExpanded -or $groupSeparator.Visibility -ne [System.Windows.Visibility]::Collapsed) {
         throw 'The expand button must collapse the children and update its chevron.'
     }
     Click-Button $expandButton
     if (-not $group.IsExpanded -or $groupZone.Visibility -ne [System.Windows.Visibility]::Visible -or
         $groupFormulaRow.Visibility -ne [System.Windows.Visibility]::Visible -or
-        -not $expandButton.IsExpanded) {
+        -not $expandButton.IsExpanded -or $groupSeparator.Visibility -ne [System.Windows.Visibility]::Visible) {
         throw 'The expand button must expand the children and update its chevron.'
     }
 
@@ -591,6 +606,12 @@ if (-not [object]::ReferenceEquals($pluginType.GetField('_selectedBlock', $flags
 $selectBlock.Invoke($plugin, [object[]]@($setting, $setting.Blocks, $list.PSObject.BaseObject, $group, $groupCard.PSObject.BaseObject))
 $leafRoot = $leafCard.Child
 $leafTitle = $leafRoot.Children[0]
+$leafSeparator = $leafTitle.Children | Where-Object {
+    $_ -is [System.Windows.Controls.Border] -and $_.Height -eq 1
+}
+if ($null -eq $leafSeparator -or $leafSeparator.Visibility -ne [System.Windows.Visibility]::Visible) {
+    throw 'An expanded return block must show its separator.'
+}
 $leafEditor = $leafRoot.Children[1]
 $leafModes = $leafEditor.Children | Where-Object { $_ -is [System.Windows.Controls.StackPanel] }
 $leafNumericMode = $leafModes.Children[0]
@@ -708,7 +729,8 @@ $leafTitleSpace = $leafTitle.Children | Where-Object {
 }
 Click-Button $leafExpandButton
 if ($leaf.IsExpanded -or $leafEditor.Visibility -ne [System.Windows.Visibility]::Collapsed -or
-    $leafExpandButton.IsExpanded -or $leafCompactModes.Visibility -ne [System.Windows.Visibility]::Visible) {
+    $leafExpandButton.IsExpanded -or $leafCompactModes.Visibility -ne [System.Windows.Visibility]::Visible -or
+    $leafSeparator.Visibility -ne [System.Windows.Visibility]::Collapsed) {
     throw 'A return-value block must collapse its editor when its chevron is clicked.'
 }
 Click-Button $leafCompactModes.Children[1]

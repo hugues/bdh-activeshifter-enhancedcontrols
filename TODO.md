@@ -5,7 +5,7 @@ changements requis pour la 0.8.2
 ## Branche main
 
 ### général
-[ ] quand un bloc est déplié, une fine barre horizontale sombre doit matérialiser la séparation entre la partie qui reste toujours visible lorsque replié, et celle qui n’apparaît que quand il est déplié
+[x] quand un bloc est déplié, une fine barre horizontale sombre doit matérialiser la séparation entre la partie qui reste toujours visible lorsque replié, et celle qui n’apparaît que quand il est déplié
 
 ### blocs de paramètres
 [ ] cliquer sur la zone d’affichage de la valeur permet d’ouvrir un éditeur numérique ou une liste enabled/disabled - en mode dynamique, ça change la valeur fallback. en mode manuel, ça change la valeur du paramètre. la boite d’edition ne doit pas disparaitre tant qu’on n’a pas cliqué ailleurs
