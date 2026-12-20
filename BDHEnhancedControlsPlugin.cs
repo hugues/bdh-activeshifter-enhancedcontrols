@@ -2555,9 +2555,11 @@ namespace User.BDHEnhancedControls
         {
             return new Border
             {
-                Height = 1,
-                Background = new SolidColorBrush(Color.FromRgb(24, 24, 24)),
+                Height = 12,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(24, 24, 24)),
+                BorderThickness = new Thickness(0, 0, 0, 1),
                 VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(0, 0, 0, 4),
                 IsHitTestVisible = false
             };
         }

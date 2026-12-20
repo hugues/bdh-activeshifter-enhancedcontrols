@@ -51,9 +51,10 @@ $attachDismissal.Invoke($plugin, [object[]]@($parent.PSObject.BaseObject))
 $details = $parent.Children[0].Child.Children[1]
 $parameterHeader = $parent.Children[0].Child.Children[0]
 $parameterSeparator = $parameterHeader.Children | Where-Object {
-    $_ -is [System.Windows.Controls.Border] -and $_.Height -eq 1
+    $_ -is [System.Windows.Controls.Border] -and $_.Height -eq 12
 }
-if ($null -eq $parameterSeparator -or $parameterSeparator.Visibility -ne [System.Windows.Visibility]::Collapsed) {
+if ($null -eq $parameterSeparator -or $parameterSeparator.Visibility -ne [System.Windows.Visibility]::Collapsed -or
+    $parameterSeparator.BorderThickness.Bottom -ne 1 -or $parameterSeparator.Margin.Bottom -ne 4) {
     throw 'The parameter separator must be hidden when the block is collapsed.'
 }
 $conditionBorder = $details.Children[0].Children[0]
@@ -170,7 +171,7 @@ $groupCard = $list.Children[0]
 $groupRoot = $groupCard.Child
 $groupTitle = $groupRoot.Children[0]
 $groupSeparator = $groupTitle.Children | Where-Object {
-    $_ -is [System.Windows.Controls.Border] -and $_.Height -eq 1
+    $_ -is [System.Windows.Controls.Border] -and $_.Height -eq 12
 }
 if ($null -eq $groupSeparator -or $groupSeparator.Visibility -ne [System.Windows.Visibility]::Visible) {
     throw 'An expanded block must show its separator.'
@@ -615,7 +616,7 @@ $selectBlock.Invoke($plugin, [object[]]@($setting, $setting.Blocks, $list.PSObje
 $leafRoot = $leafCard.Child
 $leafTitle = $leafRoot.Children[0]
 $leafSeparator = $leafTitle.Children | Where-Object {
-    $_ -is [System.Windows.Controls.Border] -and $_.Height -eq 1
+    $_ -is [System.Windows.Controls.Border] -and $_.Height -eq 12
 }
 if ($null -eq $leafSeparator -or $leafSeparator.Visibility -ne [System.Windows.Visibility]::Visible) {
     throw 'An expanded return block must show its separator.'

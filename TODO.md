@@ -5,7 +5,8 @@ changements requis pour la 0.8.2
 ## Branche main
 
 ### général
-[x] quand un bloc est déplié, une fine barre horizontale sombre doit matérialiser la séparation entre la partie qui reste toujours visible lorsque replié, et celle qui n’apparaît que quand il est déplié
+[x] quand un bloc est déplié, une fine barre horizontale sombre doit matérialiser la séparation entre la partie qui reste toujours visible lorsque replié, et celle qui n’apparaît que quand il est déplié. cette barre doit laisser un espace suffisant entre le titre et la zone du dessous.
+[x] cette barre doit apparaitre à l’emplacement de la bordure du bas quand le bloc est déplié pour garder la même marge d’affichage
 
 ### blocs de paramètres
 [x] cliquer sur la zone d’affichage de la valeur permet d’ouvrir un éditeur numérique ou une liste enabled/disabled - en mode dynamique, ça change la valeur fallback. en mode manuel, ça change la valeur du paramètre. la boite d’edition ne doit pas disparaitre tant qu’on n’a pas cliqué ailleurs
@@ -26,7 +27,8 @@ changements requis pour la 0.8.2
 [x] la boite d’edition ne doit pas disparaitre tant qu’on n’a pas cliqué en dehors de la boite ou de tout élément qu’elle contient - comme une liste déroulante. un appui sur échap permet également de fermer cette boite d’édition
 [x] les blocs conditionnels doivent afficher la même icone de repli que celle utilisée sur le bloc paramêtre
 [x] les boutons renommer / cloner / supprimer doivent s’afficher juste à droite du texte
-[x] les zones de valeur retour doivent toutes êtres évaluées. les valeurs erronées doivent être mentionnées par "Erreur" en rouge et celles qui sont vides doivent être mentionnées par "N/A" en gris. les blocs désactivés ne doivent pas être évalués
+[ ] les zones de valeur retour doivent êtres évaluées seulement si les conditions parentes sont actives ou vraies.
+[x] les valeurs erronées doivent être mentionnées par "Erreur" en rouge et celles qui sont vides doivent être mentionnées par "N/A" en gris
 [x] quand une formule est en erreur, le survol de la zone de valeur permet d’afficher l’erreur complète dans une infobulle
 
 ## branche filter
