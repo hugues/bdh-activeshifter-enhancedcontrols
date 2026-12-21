@@ -2571,7 +2571,7 @@ namespace User.BDHEnhancedControls
                 Height = 1,
                 Background = new SolidColorBrush(Color.FromRgb(24, 24, 24)),
                 VerticalAlignment = VerticalAlignment.Bottom,
-                Margin = new Thickness(0, 0, 0, 6),
+                Margin = new Thickness(0, 10, 0, 6),
                 IsHitTestVisible = false
             };
         }
