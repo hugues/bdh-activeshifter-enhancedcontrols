@@ -1,5 +1,6 @@
 using GameReaderCommon;
 using SimHub.Plugins;
+using SimHub.Plugins.GenericResponseFilters;
 using SimHub.Plugins.OutputPlugins.Dash.GLCDTemplating;
 using SimHub.Plugins.OutputPlugins.Dash.TemplatingCommon;
 using SimHub.Plugins.OutputPlugins.Dash.WPFUI;
@@ -1447,7 +1448,7 @@ namespace User.BDHEnhancedControls
             parent.Children.Add(block);
 
             setting.MigrateLegacyConditions();
-            var blockToolbar = new StackPanel
+            var blockToolbar = new WrapPanel
             {
                 Orientation = Orientation.Horizontal,
                 HorizontalAlignment = HorizontalAlignment.Right,
@@ -1464,6 +1465,14 @@ namespace User.BDHEnhancedControls
             var addConditionalButton = new SHButtonSecondary
             {
                 Content = SLoc.GetValue("BDHEnhancedControls_AddConditionalBlock", "Add conditional block"),
+                Tag = ConditionAddButtonTag,
+                Height = 30,
+                Margin = new Thickness(0, 0, 8, 0),
+                Padding = new Thickness(8, 4, 8, 4)
+            };
+            var addFilterButton = new SHButtonSecondary
+            {
+                Content = SLoc.GetValue("BDHEnhancedControls_AddFilter", "Add filter"),
                 Tag = ConditionAddButtonTag,
                 Height = 30,
                 Padding = new Thickness(8, 4, 8, 4)
@@ -1504,8 +1513,20 @@ namespace User.BDHEnhancedControls
                 AddBlockAtSelection(setting, name, isBoolean, blocksPanel, group);
                 expand.IsExpanded = true;
             };
+            addFilterButton.Click += (sender, args) =>
+            {
+                var filter = new ConditionBlock
+                {
+                    Kind = ConditionBlockKind.Filter,
+                    Name = SLoc.GetValue("BDHEnhancedControls_FilterBlock", "Filter"),
+                    ResponseCurve = new SplineFilter()
+                };
+                AddBlockAtSelection(setting, name, isBoolean, blocksPanel, filter);
+                expand.IsExpanded = true;
+            };
             blockToolbar.Children.Add(addReturnButton);
             blockToolbar.Children.Add(addConditionalButton);
+            blockToolbar.Children.Add(addFilterButton);
 
             conditionsSection.Children.Add(blockToolbar);
             conditionsSection.Children.Add(blocksZone);
@@ -1605,6 +1626,12 @@ namespace User.BDHEnhancedControls
                 FixedValue = source.FixedValue,
                 FixedBoolean = source.FixedBoolean,
                 ReturnFormula = CloneExpression(source.ReturnFormula),
+                ResponseCurve = CloneResponseCurve(source.ResponseCurve),
+                BooleanThreshold = source.BooleanThreshold,
+                MinInput = CloneFilterBound(source.MinInput),
+                MaxInput = CloneFilterBound(source.MaxInput),
+                MinOutput = CloneFilterBound(source.MinOutput),
+                MaxOutput = CloneFilterBound(source.MaxOutput),
                 ExtensionData = CloneBlockExtensionData(source.ExtensionData),
                 Children = (source.Children ?? new List<ConditionBlock>())
                     .Where(child => child != null).Select(CloneConditionBlock).ToList()
@@ -1620,7 +1647,7 @@ namespace User.BDHEnhancedControls
 
             if (ReferenceEquals(_selectedBlockSetting, setting) && _selectedBlock != null)
             {
-                if (_selectedBlock.Kind == ConditionBlockKind.Conditional)
+                if (CanContainConditionBlocks(_selectedBlock))
                 {
                     targetSiblings = _selectedBlock.Children;
                     if (_blockChildrenPanels.TryGetValue(_selectedBlock, out Panel childrenPanel))
@@ -1677,7 +1704,7 @@ namespace User.BDHEnhancedControls
 
             if (ReferenceEquals(_selectedBlockSetting, setting) && _selectedBlock != null)
             {
-                if (_selectedBlock.Kind == ConditionBlockKind.Conditional)
+                if (CanContainConditionBlocks(_selectedBlock))
                 {
                     targetParent = _selectedBlock;
                     targetPanel = _blockChildrenPanels.TryGetValue(targetParent, out Panel childPanel)
@@ -1769,7 +1796,8 @@ namespace User.BDHEnhancedControls
                 return;
             }
 
-            if (block.Kind != ConditionBlockKind.Conditional && block.Kind != ConditionBlockKind.ReturnValue)
+            if (block.Kind != ConditionBlockKind.Conditional &&
+                block.Kind != ConditionBlockKind.ReturnValue && block.Kind != ConditionBlockKind.Filter)
             {
                 var warning = new StackPanel();
                 warning.Children.Add(new TextBlock { Text = block.Name, FontWeight = FontWeights.SemiBold });
@@ -2166,7 +2194,7 @@ namespace User.BDHEnhancedControls
                 {
                     expandButton.IsExpanded = expanded;
                     blockSeparator.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-                    if (block.Kind == ConditionBlockKind.Conditional && formulaArea != null)
+                    if (CanContainConditionBlocks(block) && formulaArea != null)
                     {
                         formulaArea.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
                     }
@@ -2211,46 +2239,149 @@ namespace User.BDHEnhancedControls
 
             formulaArea = new Grid { Margin = new Thickness(28, 2, 8, 2) };
             formulaArea.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 0 });
-            var formula = new FormulaPicker
+            FormulaPicker formula = null;
+            if (block.Kind != ConditionBlockKind.Filter)
             {
-                Expression = block.Kind == ConditionBlockKind.Conditional ? block.ConditionFormula : block.ReturnFormula,
-                NCalcEngine = _formulaEngine,
-                EditPropertyName = settingName + (block.Kind == ConditionBlockKind.Conditional ? "_BlockCondition" : "_BlockReturn"),
-                MinHeight = 30,
-                MaxHeight = 90,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            Grid.SetColumn(formula, 0);
-            formulaArea.Children.Add(formula);
-            var quickFormula = new FormulaPicker
-            {
-                Expression = formula.Expression,
-                NCalcEngine = _formulaEngine,
-                EditPropertyName = settingName + (block.Kind == ConditionBlockKind.Conditional ? "_BlockCondition" : "_BlockReturn"),
-                MinWidth = 220,
-                MinHeight = 30,
-                MaxHeight = 90
-            };
-            DependencyPropertyDescriptor.FromProperty(FormulaPickerBase.ExpressionProperty, typeof(FormulaPicker))
-                .AddValueChanged(quickFormula, (sender, args) =>
+                formula = new FormulaPicker
                 {
-                    if (!ReferenceEquals(formula.Expression, quickFormula.Expression)) formula.Expression = quickFormula.Expression;
-                });
-            DependencyPropertyDescriptor.FromProperty(FormulaPickerBase.ExpressionProperty, typeof(FormulaPicker))
-                .AddValueChanged(formula, (sender, args) =>
-                {
-                    if (!ReferenceEquals(quickFormula.Expression, formula.Expression)) quickFormula.Expression = formula.Expression;
-                });
+                    Expression = block.Kind == ConditionBlockKind.Conditional ? block.ConditionFormula : block.ReturnFormula,
+                    NCalcEngine = _formulaEngine,
+                    EditPropertyName = settingName + (block.Kind == ConditionBlockKind.Conditional ? "_BlockCondition" : "_BlockReturn"),
+                    MinHeight = 30,
+                    MaxHeight = 90,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                Grid.SetColumn(formula, 0);
+                formulaArea.Children.Add(formula);
+            }
             UIElement quickFixedEditor = null;
             var quickValueHost = new ContentControl();
             StackPanel quickModes = null;
+            FormulaPicker quickFormula = null;
+            if (formula != null)
+            {
+                quickFormula = new FormulaPicker
+                {
+                    Expression = formula.Expression,
+                    NCalcEngine = _formulaEngine,
+                    EditPropertyName = settingName + (block.Kind == ConditionBlockKind.Conditional ? "_BlockCondition" : "_BlockReturn"),
+                    MinWidth = 220,
+                    MinHeight = 30,
+                    MaxHeight = 90
+                };
+                DependencyPropertyDescriptor.FromProperty(FormulaPickerBase.ExpressionProperty, typeof(FormulaPicker))
+                    .AddValueChanged(quickFormula, (sender, args) =>
+                    {
+                        if (!ReferenceEquals(formula.Expression, quickFormula.Expression)) formula.Expression = quickFormula.Expression;
+                    });
+                DependencyPropertyDescriptor.FromProperty(FormulaPickerBase.ExpressionProperty, typeof(FormulaPicker))
+                    .AddValueChanged(formula, (sender, args) =>
+                    {
+                        if (!ReferenceEquals(quickFormula.Expression, formula.Expression)) quickFormula.Expression = formula.Expression;
+                    });
+            }
 
-            if (block.Kind == ConditionBlockKind.Conditional)
+            if (CanContainConditionBlocks(block))
             {
                 formulaArea.Visibility = block.IsExpanded ? Visibility.Visible : Visibility.Collapsed;
-                DependencyPropertyDescriptor.FromProperty(FormulaPickerBase.ExpressionProperty, typeof(FormulaPicker))
-                    .AddValueChanged(formula, (sender, args) => block.ConditionFormula = formula.Expression);
+                if (block.Kind == ConditionBlockKind.Conditional)
+                {
+                    DependencyPropertyDescriptor.FromProperty(FormulaPickerBase.ExpressionProperty, typeof(FormulaPicker))
+                        .AddValueChanged(formula, (sender, args) => block.ConditionFormula = formula.Expression);
+                }
+                else
+                {
+                    SplineFilter editableCurve;
+                    lock (_hapticsLock)
+                    {
+                        if (block.ResponseCurve == null)
+                        {
+                            block.ResponseCurve = new SplineFilter();
+                        }
+                        editableCurve = CloneResponseCurve(block.ResponseCurve);
+                    }
+                    editableCurve.SettingsChanged += (sender, args) =>
+                    {
+                        SplineFilter updatedCurve = CloneResponseCurve(editableCurve);
+                        lock (_hapticsLock)
+                        {
+                            block.ResponseCurve = updatedCurve;
+                        }
+                    };
+                    var filterEditor = new StackPanel();
+                    filterEditor.Children.Add(new SplineResponseCurve(editableCurve)
+                    {
+                        MinHeight = 108,
+                        HorizontalAlignment = HorizontalAlignment.Stretch
+                    });
+                    lock (_hapticsLock)
+                    {
+                        if (block.MinInput == null) block.MinInput = new FilterBound { Value = 0 };
+                        if (block.MaxInput == null) block.MaxInput = new FilterBound { Value = isBoolean ? 1 : MaximumSetting };
+                        if (block.MinOutput == null) block.MinOutput = new FilterBound { Value = 0 };
+                        if (block.MaxOutput == null) block.MaxOutput = new FilterBound { Value = isBoolean ? 1 : MaximumSetting };
+                    }
+                    var boundsRow = new Grid { Margin = new Thickness(0, 6, 0, 0) };
+                    var bounds = new[] { block.MinInput, block.MaxInput, block.MinOutput, block.MaxOutput };
+                    var boundNames = new[]
+                    {
+                        SLoc.GetValue("BDHEnhancedControls_FilterMinInput", "Min input"),
+                        SLoc.GetValue("BDHEnhancedControls_FilterMaxInput", "Max input"),
+                        SLoc.GetValue("BDHEnhancedControls_FilterMinOutput", "Min output"),
+                        SLoc.GetValue("BDHEnhancedControls_FilterMaxOutput", "Max output")
+                    };
+                    var boundKeys = new[] { "MinInput", "MaxInput", "MinOutput", "MaxOutput" };
+                    for (int index = 0; index < bounds.Length; index++)
+                    {
+                        boundsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 0 });
+                        FrameworkElement boundEditor = CreateFilterBoundEditor(settingName, boundKeys[index],
+                            boundNames[index], bounds[index], isBoolean);
+                        Grid.SetColumn(boundEditor, index);
+                        boundsRow.Children.Add(boundEditor);
+                    }
+                    filterEditor.Children.Add(boundsRow);
+                    if (isBoolean)
+                    {
+                        var thresholdRow = new Grid { Margin = new Thickness(0, 4, 0, 0) };
+                        thresholdRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                        thresholdRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                        var thresholdLabel = new TextBlock
+                        {
+                            Text = SLoc.GetValue("BDHEnhancedControls_FilterThreshold", "Activation threshold (%)"),
+                            VerticalAlignment = VerticalAlignment.Center,
+                            TextWrapping = TextWrapping.Wrap
+                        };
+                        thresholdRow.Children.Add(thresholdLabel);
+                        double threshold = double.IsNaN(block.BooleanThreshold) ? 0.5 :
+                            Math.Max(0, Math.Min(1, block.BooleanThreshold));
+                        var thresholdInput = new NumericUpDown
+                        {
+                            Minimum = 0,
+                            Maximum = 100,
+                            Interval = 1,
+                            StringFormat = "F1",
+                            Width = 100,
+                            Value = threshold * 100,
+                            ToolTip = thresholdLabel.Text
+                        };
+                        System.Windows.Automation.AutomationProperties.SetName(thresholdInput, thresholdLabel.Text);
+                        thresholdInput.ValueChanged += (sender, args) =>
+                        {
+                            if (args.NewValue.HasValue)
+                            {
+                                lock (_hapticsLock)
+                                {
+                                    block.BooleanThreshold = Math.Max(0, Math.Min(100, args.NewValue.Value)) / 100;
+                                }
+                            }
+                        };
+                        Grid.SetColumn(thresholdInput, 1);
+                        thresholdRow.Children.Add(thresholdInput);
+                        filterEditor.Children.Add(thresholdRow);
+                    }
+                    formulaArea.Children.Add(filterEditor);
+                }
                 root.Children.Add(formulaArea);
 
                 var childrenPanel = new StackPanel
@@ -2314,11 +2445,11 @@ namespace User.BDHEnhancedControls
                 {
                     var numeric = new NumericUpDown
                     {
-                        Value = NormalizeFixedReturnValue(block.FixedValue),
-                        Minimum = MinimumSetting,
-                        Maximum = MaximumSetting,
-                        Interval = AdjustmentStep,
-                        StringFormat = "F0",
+                        Value = double.IsNaN(block.FixedValue) || double.IsInfinity(block.FixedValue) ? 0 : block.FixedValue,
+                        Minimum = double.MinValue,
+                        Maximum = double.MaxValue,
+                        Interval = 1,
+                        StringFormat = "G",
                         MinWidth = 0,
                         Height = 28
                     };
@@ -2328,7 +2459,7 @@ namespace User.BDHEnhancedControls
                         {
                             lock (_hapticsLock)
                             {
-                                block.FixedValue = Clamp((int)Math.Round(args.NewValue.Value, MidpointRounding.AwayFromZero));
+                                block.FixedValue = args.NewValue.Value;
                             }
                             updateReturnSlider?.Invoke();
                         }
@@ -2337,11 +2468,11 @@ namespace User.BDHEnhancedControls
                     numericReturnEditor = numeric;
                     var quickNumeric = new NumericUpDown
                     {
-                        Value = NormalizeFixedReturnValue(block.FixedValue),
-                        Minimum = MinimumSetting,
-                        Maximum = MaximumSetting,
-                        Interval = AdjustmentStep,
-                        StringFormat = "F0",
+                        Value = double.IsNaN(block.FixedValue) || double.IsInfinity(block.FixedValue) ? 0 : block.FixedValue,
+                        Minimum = double.MinValue,
+                        Maximum = double.MaxValue,
+                        Interval = 1,
+                        StringFormat = "G",
                         MinWidth = 120,
                         Height = 28
                     };
@@ -2432,7 +2563,7 @@ namespace User.BDHEnhancedControls
             card.AllowDrop = true;
             card.PreviewDragOver += (sender, args) =>
             {
-                if (block.Kind == ConditionBlockKind.Conditional &&
+                if (CanContainConditionBlocks(block) &&
                     IsConditionDropInsideChildren(args.OriginalSource as DependencyObject, block))
                 {
                     return;
@@ -2445,7 +2576,7 @@ namespace User.BDHEnhancedControls
                 }
                 else
                 {
-                    bool into = block.Kind == ConditionBlockKind.Conditional && IsDropInside(card, args.GetPosition(card).Y);
+                    bool into = CanContainConditionBlocks(block) && IsDropInside(card, args.GetPosition(card).Y);
                     args.Effects = DragDropEffects.Move;
                     if (into)
                     {
@@ -2460,7 +2591,7 @@ namespace User.BDHEnhancedControls
             };
             card.PreviewDrop += (sender, args) =>
             {
-                if (block.Kind == ConditionBlockKind.Conditional &&
+                if (CanContainConditionBlocks(block) &&
                     IsConditionDropInsideChildren(args.OriginalSource as DependencyObject, block))
                 {
                     return;
@@ -2471,7 +2602,7 @@ namespace User.BDHEnhancedControls
                 {
                     args.Effects = DragDropEffects.None;
                 }
-                else if (block.Kind == ConditionBlockKind.Conditional && IsDropInside(card, args.GetPosition(card).Y))
+                else if (CanContainConditionBlocks(block) && IsDropInside(card, args.GetPosition(card).Y))
                 {
                     Panel childrenPanel = _blockChildrenPanels[block];
                     args.Effects = MoveConditionBlockTo(payload, setting, childrenPanel, block.Children, null, false, block)
@@ -2584,7 +2715,154 @@ namespace User.BDHEnhancedControls
                     ? SLoc.GetValue("BDHEnhancedControls_Enabled", "Enabled")
                     : SLoc.GetValue("BDHEnhancedControls_Disabled", "Disabled");
             }
-            return value == null ? string.Empty : Convert.ToString(value, CultureInfo.CurrentCulture);
+            return value == null
+                    ? SLoc.GetValue("BDHEnhancedControls_NullValue", "N/A")
+                    : Convert.ToString(value, CultureInfo.CurrentCulture);
+        }
+
+        private FrameworkElement CreateFilterBoundEditor(string settingName, string boundKey, string label,
+            FilterBound bound, bool isBoolean)
+        {
+            var container = new StackPanel { Margin = new Thickness(0, 0, 4, 0) };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(container, boundKey);
+            container.Children.Add(new TextBlock
+            {
+                Text = label,
+                FontSize = 11,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                ToolTip = label
+            });
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 0 });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+            double numericValue = double.IsNaN(bound.Value) || double.IsInfinity(bound.Value) ? 0 : bound.Value;
+            var numeric = new NumericUpDown
+            {
+                Minimum = double.MinValue,
+                Maximum = double.MaxValue,
+                Interval = isBoolean ? 0.1 : 1,
+                StringFormat = "G",
+                MinWidth = 0,
+                Height = 28,
+                Value = numericValue,
+                ToolTip = label
+            };
+            System.Windows.Automation.AutomationProperties.SetName(numeric, label);
+            numeric.ValueChanged += (sender, args) =>
+            {
+                if (args.NewValue.HasValue)
+                {
+                    lock (_hapticsLock)
+                    {
+                        bound.Value = args.NewValue.Value;
+                    }
+                }
+            };
+            row.Children.Add(numeric);
+
+            var formula = new FormulaPicker
+            {
+                Expression = CloneExpression(bound.Formula),
+                NCalcEngine = _formulaEngine,
+                EditPropertyName = settingName + "_Filter_" + boundKey,
+                MinWidth = 0,
+                MinHeight = 28,
+                MaxHeight = 60,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                ToolTip = label
+            };
+            System.Windows.Automation.AutomationProperties.SetName(formula, label + " - NCalc");
+            row.Children.Add(formula);
+            var modeIcon = new SHMaterialIconContentControl { IconSize = 14 };
+            var modeButton = new SHButtonChromeless
+            {
+                Content = modeIcon,
+                Width = 24,
+                Height = 28,
+                Padding = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(modeButton, 1);
+            row.Children.Add(modeButton);
+
+            ExpressionValue observedExpression = null;
+            bool updatingExpression = false;
+            Action syncExpression = null;
+            PropertyChangedEventHandler expressionChanged = (sender, args) => syncExpression();
+            syncExpression = () =>
+            {
+                if (updatingExpression)
+                {
+                    return;
+                }
+                updatingExpression = true;
+                try
+                {
+                    ExpressionValue expression = formula.Expression;
+                    if (!ReferenceEquals(observedExpression, expression))
+                    {
+                        if (observedExpression != null) observedExpression.PropertyChanged -= expressionChanged;
+                        observedExpression = expression;
+                        if (observedExpression != null) observedExpression.PropertyChanged += expressionChanged;
+                    }
+                    if (expression != null && expression.Interpreter != Interpreter.NCalc)
+                    {
+                        expression.Interpreter = Interpreter.NCalc;
+                    }
+                    lock (_hapticsLock)
+                    {
+                        bound.Formula = CloneExpression(expression);
+                    }
+                }
+                finally
+                {
+                    updatingExpression = false;
+                }
+            };
+            DependencyPropertyDescriptor.FromProperty(FormulaPickerBase.ExpressionProperty, typeof(FormulaPicker))
+                .AddValueChanged(formula, (sender, args) => syncExpression());
+            syncExpression();
+
+            Action updateMode = () =>
+            {
+                bool fixedMode = bound.Mode == ReturnValueMode.Fixed;
+                numeric.Visibility = fixedMode ? Visibility.Visible : Visibility.Collapsed;
+                formula.Visibility = fixedMode ? Visibility.Collapsed : Visibility.Visible;
+                modeIcon.Kind = fixedMode ? PackIconMaterialKind.FunctionVariant : PackIconMaterialKind.Numeric;
+                string action = fixedMode
+                    ? SLoc.GetValue("BDHEnhancedControls_FilterUseFormula", "Use NCalc formula")
+                    : SLoc.GetValue("BDHEnhancedControls_FilterUseNumber", "Use numeric value");
+                modeButton.ToolTip = action;
+                System.Windows.Automation.AutomationProperties.SetName(modeButton, label + " - " + action);
+            };
+            modeButton.Click += (sender, args) =>
+            {
+                lock (_hapticsLock)
+                {
+                    if (bound.Mode == ReturnValueMode.Fixed)
+                    {
+                        bound.Mode = ReturnValueMode.Formula;
+                        if (bound.Formula == null || bound.Formula.ExpressionIsNullOrWhiteSpace)
+                        {
+                            bound.Formula = new ExpressionValue(bound.Value.ToString("R", CultureInfo.InvariantCulture), Interpreter.NCalc);
+                            formula.Expression = CloneExpression(bound.Formula);
+                        }
+                    }
+                    else
+                    {
+                        bound.Mode = ReturnValueMode.Fixed;
+                    }
+                }
+                updateMode();
+            };
+            updateMode();
+            container.Children.Add(row);
+            return container;
+        }
+
+        private static bool CanContainConditionBlocks(ConditionBlock block)
+        {
+            return block != null && (block.Kind == ConditionBlockKind.Conditional || block.Kind == ConditionBlockKind.Filter);
         }
 
         private static StackPanel CreateValueModeSelector(Action<ReturnValueMode> setMode, out Action<ReturnValueMode> updateMode)
@@ -3365,7 +3643,7 @@ namespace User.BDHEnhancedControls
                 TryNumericValue(result, out double number))
             {
                 setting.ErrorReported = false;
-                return Clamp((int)Math.Round(number, MidpointRounding.AwayFromZero));
+                return (int)Math.Round(Math.Max(MinimumSetting, Math.Min(MaximumSetting, number)), MidpointRounding.AwayFromZero);
             }
 
             return setting.DefaultValue;
@@ -3411,7 +3689,8 @@ namespace User.BDHEnhancedControls
                 {
                     continue;
                 }
-                if (block.Kind != ConditionBlockKind.Conditional && block.Kind != ConditionBlockKind.ReturnValue)
+                if (block.Kind != ConditionBlockKind.Conditional &&
+                    block.Kind != ConditionBlockKind.ReturnValue && block.Kind != ConditionBlockKind.Filter)
                 {
                     continue;
                 }
@@ -3453,6 +3732,85 @@ namespace User.BDHEnhancedControls
                     continue;
                 }
 
+                if (block.Kind == ConditionBlockKind.Filter)
+                {
+                    if (!TryEvaluateBlocks(name, setting, block.Children, expectsBoolean, out object childValue))
+                    {
+                        continue;
+                    }
+
+                    double defaultMaximum = expectsBoolean ? 1.0 : MaximumSetting;
+                    if (!TryEvaluateFilterBound(name, block.MinInput, 0, out double minInput) ||
+                        !TryEvaluateFilterBound(name, block.MaxInput, defaultMaximum, out double maxInput) ||
+                        !TryEvaluateFilterBound(name, block.MinOutput, 0, out double minOutput) ||
+                        !TryEvaluateFilterBound(name, block.MaxOutput, defaultMaximum, out double maxOutput) ||
+                        minInput == maxInput)
+                    {
+                        ClearConditionBlockEffectiveValues(block.Children);
+                        setting.ActiveBlock = null;
+                        ReportFormulaError(name, block, "filter bounds must be finite numbers with distinct input limits");
+                        continue;
+                    }
+                    double childNumber = expectsBoolean
+                        ? ((bool)childValue ? 1.0 : 0.0)
+                        : Convert.ToDouble(childValue, CultureInfo.InvariantCulture);
+                    double inputRange = maxInput - minInput;
+                    double input = (childNumber - minInput) / inputRange;
+                    if (double.IsNaN(inputRange) || double.IsInfinity(inputRange) ||
+                        double.IsNaN(input) || double.IsInfinity(input))
+                    {
+                        ClearConditionBlockEffectiveValues(block.Children);
+                        setting.ActiveBlock = null;
+                        ReportFormulaError(name, block, "filter input range produced a non-finite value");
+                        continue;
+                    }
+                    input = Math.Max(0, Math.Min(1, input));
+                    if (block.ResponseCurve == null)
+                    {
+                        block.ResponseCurve = new SplineFilter();
+                    }
+                    double filtered;
+                    try
+                    {
+                        filtered = block.ResponseCurve.GetOutput(input);
+                    }
+                    catch (Exception exception)
+                    {
+                        ClearConditionBlockEffectiveValues(block.Children);
+                        setting.ActiveBlock = null;
+                        ReportFormulaError(name, block, "response curve failed: " + exception.Message);
+                        continue;
+                    }
+                    if (double.IsNaN(filtered) || double.IsInfinity(filtered))
+                    {
+                        ClearConditionBlockEffectiveValues(block.Children);
+                        setting.ActiveBlock = null;
+                        ReportFormulaError(name, block, "response curve returned a non-finite value");
+                        continue;
+                    }
+                    filtered = Math.Max(0, Math.Min(1, filtered));
+                    double output = minOutput + filtered * (maxOutput - minOutput);
+                    if (double.IsNaN(output) || double.IsInfinity(output))
+                    {
+                        ClearConditionBlockEffectiveValues(block.Children);
+                        setting.ActiveBlock = null;
+                        ReportFormulaError(name, block, "filter output range produced a non-finite value");
+                        continue;
+                    }
+                    double threshold = double.IsNaN(block.BooleanThreshold) ? 0.5 :
+                        Math.Max(0, Math.Min(1, block.BooleanThreshold));
+                    value = expectsBoolean
+                        ? (object)(output >= threshold)
+                        : output;
+                    block.EffectiveValue = value;
+                    return true;
+                }
+
+                if (block.Kind != ConditionBlockKind.ReturnValue)
+                {
+                    continue;
+                }
+
                 if (TryEvaluateReturnValue(name, block, expectsBoolean, out value))
                 {
                     block.IsReturned = true;
@@ -3464,13 +3822,52 @@ namespace User.BDHEnhancedControls
             return false;
         }
 
+        private bool TryEvaluateFilterBound(string name, FilterBound bound, double defaultValue, out double value)
+        {
+            value = defaultValue;
+            if (bound == null)
+            {
+                return true;
+            }
+            if (bound.Mode == ReturnValueMode.Fixed)
+            {
+                value = bound.Value;
+                return !double.IsNaN(value) && !double.IsInfinity(value);
+            }
+            if (bound.Mode != ReturnValueMode.Formula || bound.Formula == null ||
+                bound.Formula.ExpressionIsNullOrWhiteSpace || bound.Formula.Interpreter != Interpreter.NCalc)
+            {
+                return false;
+            }
+            try
+            {
+                return TryNumericValue(EvaluateFormula(name, bound.Formula), out value);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
         private bool TryEvaluateReturnValue(string name, ConditionBlock block, bool expectsBoolean, out object value)
         {
             block.ReturnValueEvaluated = true;
             value = null;
             if (block.ReturnMode == ReturnValueMode.Fixed)
             {
-                value = expectsBoolean ? (object)block.FixedBoolean : NormalizeFixedReturnValue(block.FixedValue);
+                if (expectsBoolean)
+                {
+                    value = block.FixedBoolean;
+                    block.EffectiveValue = value;
+                    return true;
+                }
+                if (double.IsNaN(block.FixedValue) || double.IsInfinity(block.FixedValue))
+                {
+                    SetBlockFormulaError(name, block, block.ReturnFormula,
+                        "fixed return value must be finite", "fixed return value must be finite");
+                    return false;
+                }
+                value = block.FixedValue;
                 block.EffectiveValue = value;
                 return true;
             }
@@ -3511,7 +3908,7 @@ namespace User.BDHEnhancedControls
             }
             else if (TryNumericValue(result, out double numericValue))
             {
-                value = Clamp((int)Math.Round(numericValue, MidpointRounding.AwayFromZero));
+                value = numericValue;
                 block.EffectiveValue = value;
                 ClearBlockFormulaError(block);
                 return true;
@@ -3763,13 +4160,14 @@ namespace User.BDHEnhancedControls
             {
                 return true;
             }
-            return block.Kind == ConditionBlockKind.Conditional && block.Children != null && block.Children.Any(HasReturnValue);
+            return (block.Kind == ConditionBlockKind.Conditional || block.Kind == ConditionBlockKind.Filter) &&
+                block.Children != null && block.Children.Any(HasReturnValue);
         }
 
         private static bool HasUnsupportedBlocks(IEnumerable<ConditionBlock> blocks)
         {
             return (blocks ?? Enumerable.Empty<ConditionBlock>()).Any(block => block != null && block.Enabled &&
-                ((block.Kind != ConditionBlockKind.Conditional && block.Kind != ConditionBlockKind.ReturnValue) ||
+                ((block.Kind != ConditionBlockKind.Conditional && block.Kind != ConditionBlockKind.ReturnValue && block.Kind != ConditionBlockKind.Filter) ||
                  (block.Kind == ConditionBlockKind.Conditional && HasUnsupportedBlocks(block.Children))));
         }
 
@@ -3801,9 +4199,31 @@ namespace User.BDHEnhancedControls
                     FixedValue = block.FixedValue,
                     FixedBoolean = block.FixedBoolean,
                     ReturnFormula = block.ReturnFormula,
+                    ResponseCurve = CloneResponseCurve(block.ResponseCurve),
+                    BooleanThreshold = block.BooleanThreshold,
+                    MinInput = CloneFilterBound(block.MinInput),
+                    MaxInput = CloneFilterBound(block.MaxInput),
+                    MinOutput = CloneFilterBound(block.MinOutput),
+                    MaxOutput = CloneFilterBound(block.MaxOutput),
                     ExtensionData = CloneBlockExtensionData(block.ExtensionData),
                     Children = CloneConditionBlocks(block.Children)
                 }).ToList();
+        }
+
+        private static SplineFilter CloneResponseCurve(SplineFilter curve)
+        {
+            return curve == null ? null :
+                JsonConvert.DeserializeObject<SplineFilter>(JsonConvert.SerializeObject(curve));
+        }
+
+        private static FilterBound CloneFilterBound(FilterBound bound)
+        {
+            return bound == null ? null : new FilterBound
+            {
+                Mode = bound.Mode,
+                Value = bound.Value,
+                Formula = CloneExpression(bound.Formula)
+            };
         }
 
         private static string ProfilesDirectory =>
@@ -4562,7 +4982,8 @@ namespace User.BDHEnhancedControls
     public enum ConditionBlockKind
     {
         Conditional,
-        ReturnValue
+        ReturnValue,
+        Filter
     }
 
     public enum ReturnValueMode
@@ -4583,9 +5004,22 @@ namespace User.BDHEnhancedControls
         public double FixedValue { get; set; }
         public bool FixedBoolean { get; set; }
         public ExpressionValue ReturnFormula { get; set; } = new ExpressionValue("", Interpreter.NCalc);
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public SplineFilter ResponseCurve { get; set; }
+        [DefaultValue(0.5)]
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public double BooleanThreshold { get; set; } = 0.5;
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public FilterBound MinInput { get; set; }
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public FilterBound MaxInput { get; set; }
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public FilterBound MinOutput { get; set; }
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public FilterBound MaxOutput { get; set; }
         public List<ConditionBlock> Children { get; set; } = new List<ConditionBlock>();
         [JsonExtensionData]
-        internal IDictionary<string, JToken> ExtensionData;
+        public IDictionary<string, JToken> ExtensionData { get; set; }
         internal object EffectiveValue;
         internal bool IsReturned;
         internal bool ReturnValueEvaluated;
@@ -4595,6 +5029,13 @@ namespace User.BDHEnhancedControls
         internal string ErrorExpression;
         internal Interpreter? ErrorInterpreter;
         internal bool ErrorReported;
+    }
+
+    public sealed class FilterBound
+    {
+        public ReturnValueMode Mode { get; set; } = ReturnValueMode.Fixed;
+        public double Value { get; set; }
+        public ExpressionValue Formula { get; set; } = new ExpressionValue("", Interpreter.NCalc);
     }
 
     public sealed class ConditionBlockDragPayload

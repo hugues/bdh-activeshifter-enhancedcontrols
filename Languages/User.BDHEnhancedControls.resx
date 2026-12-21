@@ -9,6 +9,15 @@
   <data name="BDHEnhancedControls_OfficialProperties" xml:space="preserve"><value>Official BDH settings</value></data>
   <data name="BDHEnhancedControls_PluginProperties" xml:space="preserve"><value>Plugin properties</value></data>
   <data name="BDHEnhancedControls_ExpandBlock" xml:space="preserve"><value>Expand or collapse</value></data>
+  <data name="BDHEnhancedControls_AddFilter" xml:space="preserve"><value>Add filter</value></data>
+  <data name="BDHEnhancedControls_FilterBlock" xml:space="preserve"><value>Filter</value></data>
+  <data name="BDHEnhancedControls_FilterThreshold" xml:space="preserve"><value>Activation threshold (%)</value></data>
+  <data name="BDHEnhancedControls_FilterMinInput" xml:space="preserve"><value>Min input</value></data>
+  <data name="BDHEnhancedControls_FilterMaxInput" xml:space="preserve"><value>Max input</value></data>
+  <data name="BDHEnhancedControls_FilterMinOutput" xml:space="preserve"><value>Min output</value></data>
+  <data name="BDHEnhancedControls_FilterMaxOutput" xml:space="preserve"><value>Max output</value></data>
+  <data name="BDHEnhancedControls_FilterUseFormula" xml:space="preserve"><value>Use NCalc formula</value></data>
+  <data name="BDHEnhancedControls_FilterUseNumber" xml:space="preserve"><value>Use numeric value</value></data>
   <data name="BDHEnhancedControls_UnsupportedBlock" xml:space="preserve"><value>Unsupported block: its data is preserved. If enabled, dynamic updates for this parameter are paused. Use a compatible plugin version.</value></data>
   <data name="BDHEnhancedControls_UseFormula" xml:space="preserve"><value>Use formula</value></data>
   <data name="BDHEnhancedControls_UseFixedValue" xml:space="preserve"><value>Use fixed value</value></data>

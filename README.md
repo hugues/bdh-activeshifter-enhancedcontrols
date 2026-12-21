@@ -154,6 +154,15 @@ Enabled return blocks display their evaluated values, including when another blo
 Disabled blocks and their descendants are not evaluated. Applied return values use the accent color; invalid
 values show `Error` in red and empty or unavailable values show `N/A` in gray. Hover over an error to see its diagnostic.
 A blank return formula displays `N/A` but returns `0` for numeric parameters and `false` for Haptics when selected.
+Numeric return values and intermediate filter outputs may be decimal or outside `0-1000`; only the final
+value sent to a numeric parameter is rounded and clamped to `0-1000`.
+Filter blocks apply a SimHub response curve to the first value returned by their children. Their minimum and
+maximum input and output bounds correspond to `0` and `1` on the curve; each bound can be a number or an
+NCalc formula. The defaults are `0-1000` for numeric parameters and `0-1` for Haptics. Input values outside
+the configured range are clamped to the curve endpoints; equal input bounds or invalid formulas cause the
+filter to be skipped. For Haptics, `false` and `true` enter as `0` and `1`; the scaled output is enabled
+when it is at or above the configurable threshold (50% by default). A filter without a returning child
+allows the next sibling to run. Profiles containing filter blocks require a plugin version that supports filters.
 Use the fx/123 button to switch return values between fixed values and formulas.
 Blocks without a saved expansion state start collapsed. Adding a block expands it and its ancestors.
 Ctrl-click an expand button to apply its new state to all descendant blocks.

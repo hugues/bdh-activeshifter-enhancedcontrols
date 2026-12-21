@@ -9,6 +9,15 @@
   <data name="BDHEnhancedControls_OfficialProperties" xml:space="preserve"><value>Réglages du plugin BDH officiel</value></data>
   <data name="BDHEnhancedControls_PluginProperties" xml:space="preserve"><value>Propriétés du plugin</value></data>
   <data name="BDHEnhancedControls_ExpandBlock" xml:space="preserve"><value>Déplier ou replier</value></data>
+  <data name="BDHEnhancedControls_AddFilter" xml:space="preserve"><value>Ajouter un filtre</value></data>
+  <data name="BDHEnhancedControls_FilterBlock" xml:space="preserve"><value>Filtre</value></data>
+  <data name="BDHEnhancedControls_FilterThreshold" xml:space="preserve"><value>Seuil d’activation (%)</value></data>
+  <data name="BDHEnhancedControls_FilterMinInput" xml:space="preserve"><value>Entrée min.</value></data>
+  <data name="BDHEnhancedControls_FilterMaxInput" xml:space="preserve"><value>Entrée max.</value></data>
+  <data name="BDHEnhancedControls_FilterMinOutput" xml:space="preserve"><value>Sortie min.</value></data>
+  <data name="BDHEnhancedControls_FilterMaxOutput" xml:space="preserve"><value>Sortie max.</value></data>
+  <data name="BDHEnhancedControls_FilterUseFormula" xml:space="preserve"><value>Utiliser une formule NCalc</value></data>
+  <data name="BDHEnhancedControls_FilterUseNumber" xml:space="preserve"><value>Utiliser une valeur numérique</value></data>
   <data name="BDHEnhancedControls_UnsupportedBlock" xml:space="preserve"><value>Bloc non pris en charge : ses données sont conservées. S'il est actif, les mises à jour dynamiques de ce paramètre sont suspendues. Utilisez une version compatible du plugin.</value></data>
   <data name="BDHEnhancedControls_UseFormula" xml:space="preserve"><value>Utiliser une formule</value></data>
   <data name="BDHEnhancedControls_UseFixedValue" xml:space="preserve"><value>Utiliser une valeur fixe</value></data>
